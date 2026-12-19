@@ -89,9 +89,9 @@
       '</div>' +
       '<p class="desc">' + esc(it.t && it.t !== it.n ? it.t : ytype + '，复制远程地址后在 Quantumult X 中引用。') + '</p>' +
       '<div class="card-actions">' +
-        '<button class="act-btn" data-act="detail" title="查看详情" aria-label="查看详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>' +
-        '<button class="act-btn fav-btn' + (fav ? ' active' : '') + '" data-act="fav" title="收藏" aria-label="收藏">' + (fav ? '♥' : '♡') + '</button>' +
-        '<button class="get" data-act="get">' + actionLabel(it) + '</button>' +
+        '<button class="get" data-act="get"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span>' + actionLabel(it) + '</span></button>' +
+        '<button class="act-btn" data-act="detail" title="查看详情" aria-label="查看详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>查看</span></button>' +
+        '<button class="act-btn fav-btn' + (fav ? ' active' : '') + '" data-act="fav" title="收藏" aria-label="收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span>收藏</span></button>' +
       '</div>' +
       '</article>';
   }
@@ -267,7 +267,6 @@
         else { favs.push(it.id); toast('已加入收藏'); }
         save('qx_favs', favs);
         act.classList.toggle('active', i < 0);
-        act.textContent = i < 0 ? '♥' : '♡';
         render();
       }
     });

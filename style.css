@@ -251,17 +251,20 @@ article:hover{transform:translateY(-5px);box-shadow:var(--shadow-hover);border-c
 .desc{font-size:13.5px;color:var(--ink-2);margin:14px 0 0;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card-actions{display:flex;align-items:center;gap:8px;margin-top:16px}
 .act-btn{
-  width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;
-  background:var(--fill);border:1px solid var(--stroke);color:var(--ink-2);font-size:18px;
+  height:44px;flex:none;padding:0 12px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  background:var(--fill);border:1px solid var(--stroke);color:var(--ink-2);font-size:13px;font-weight:600;
   transition:background .3s,color .3s,transform .25s var(--ease);
 }
 .act-btn:hover{background:var(--fill-2);color:var(--ink);transform:translateY(-2px)}
-.act-btn svg{width:18px;height:18px}
+.act-btn svg,.get svg{width:17px;height:17px;flex:none}
 .act-btn.fav-btn.active{color:#ff375f}
+.act-btn.fav-btn.active svg{fill:currentColor}
 .get{
-  flex:1;height:44px;border-radius:12px;font-size:14px;font-weight:650;
+  flex:1;height:44px;border-radius:12px;font-size:13.5px;font-weight:650;
   background:var(--fill);border:1px solid var(--stroke);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
-  display:grid;place-items:center;transition:background .3s,transform .25s var(--ease),color .3s;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  transition:background .3s,transform .25s var(--ease),color .3s;
 }
 .get:hover{background:linear-gradient(135deg,var(--accent),var(--accent-3));color:#fff;border-color:transparent;box-shadow:0 8px 24px rgba(10,132,255,.3)}
 .favmark{position:absolute;top:16px;right:18px;color:#ff375f;font-size:15px}
