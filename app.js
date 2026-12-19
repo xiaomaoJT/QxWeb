@@ -175,11 +175,11 @@
         '<div><span>更新</span><b>' + fmtDate(it.d) + '</b></div>' +
       '</div>' +
       '<div class="detail">' + esc(it.t && it.t !== it.n ? it.t : '该脚本来自 XiaoMao脚本库 · QxScript 仓库。') + '</div>' +
+      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide, it.task) + '</div>' : '') +
       '<h3 class="sec-h">脚本远程地址</h3><pre>' + esc(it.u) + '</pre>' +
       (isImportable(it)
         ? '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 Quantumult X</a>'
         : '<a class="btn sub" href="#" id="dCopy">复制远程地址</a>') +
-      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide, it.task) + '</div>' : '') +
       (it.task ? '<h3 class="sec-h">定时任务配置</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(it.task) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button></div>' : '') +
       '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(it.u) + '">' + (it.y === 'doc' ? '在 GitHub 中查看文档 ↗' : '在浏览器中查看源码 ↗') + '</a>' +
       '<div class="note">导入后请确认已开启「资源解析器」；解锁类脚本请勿共存，使用后及时关闭。</div>';

@@ -23,6 +23,7 @@ def git_files():
 def clean_title(t):
     """清理转义反斜杠与噪声。"""
     t = re.sub(r'\\(.)', r'\1', t)  # \阿\里\ -> 阿里
+    t = re.sub(r'\s*#\s*小版本更新.*$', '', t)  # 去掉拼接进来的频道宣传语
     t = re.sub(r'[\*#\\]+$', '', t).strip()
     t = re.sub(r'\s+', ' ', t)
     return t.strip(' */#:\\')
@@ -128,8 +129,32 @@ def extract_guide(path):
     task = '\n'.join(l for l in lines if task_re.match(l))
     return bool(task), '\n'.join(lines), task
 
+TAG_RE = re.compile(r'tag=([^,\n]+)')
+
+def task_tag_for_self(task, path):
+    """定时任务配置行指向脚本自身时，返回该行 tag 名称；否则返回空串。"""
+    base = os.path.basename(path)
+    for line in (task or '').splitlines():
+        m = re.search(r'https?://\S+', line)
+        if not m:
+            continue
+        url = m.group(0).rstrip(',')
+        if os.path.basename(url) != base:
+            continue
+        tm = TAG_RE.search(line)
+        if tm:
+            return tm.group(1).strip()
+    return ''
+
+def has_rewrite_cfg(full, guide):
+    """脚本是否带重写相关配置（mitm / rewrite_local / 引用重写脚本步骤）。
+    注意：guide 里作为「解决方案」示例出现的 [filter_local] 不代表脚本本身是重写脚本。"""
+    if re.search(r'^\s*\[(mitm|rewrite_local)\]', full, re.M):
+        return True
+    return '引用以下脚本' in (guide or '')
+
 def enrich_item(x):
-    """给条目补充操作指引与双用途标记（生成前先清掉旧值）。"""
+    """补充操作指引、按脚本配置修正命名与归属（生成前先清掉旧值）。"""
     for k in ('dual', 'guide', 'task'):
         x.pop(k, None)
     p = script_path_from_url(x.get('u', ''))
@@ -138,14 +163,33 @@ def enrich_item(x):
     fp = os.path.join(REPO, p)
     if not os.path.exists(fp):
         return
+    try:
+        full = open(fp, encoding='utf-8').read()
+    except (UnicodeDecodeError, OSError):
+        return
     has_task, guide, task = extract_guide(fp)
     if guide:
         x['guide'] = guide
     if task:
         x['task'] = task
-    # 脚本 + 任务：rewrite 脚本且头部含 cron 定时任务配置行
-    if has_task and x.get('y') == 'rewrite':
+    # 归属：只有定时任务配置、没有重写/mitm 配置 → 自动任务；两者都有 → 脚本 + 任务
+    rewrite_cfg = has_rewrite_cfg(full, guide)
+    if has_task and not rewrite_cfg:
+        x['y'] = 'task'
+        x['c'] = 'task'
+        x.pop('dual', None)
+    elif has_task and rewrite_cfg and x.get('y') == 'rewrite':
         x['dual'] = True
+    # 命名：配置行指向自身时用其 tag；纯自动任务统一用配置行 tag（如「XiaoMao_Apple验证通道」）
+    tg = task_tag_for_self(task, p)
+    if not tg and x.get('y') == 'task':
+        tm = TAG_RE.search(task or '')
+        if tm:
+            tg = tm.group(1).strip()
+    if tg:
+        tg = clean_title(tg)
+        if tg:
+            x['t'] = tg
 
 def classify(path):
     """返回 (type_y, category_c, 是否收录)。"""
