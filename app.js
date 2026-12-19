@@ -88,7 +88,11 @@
         '<div class="data"><span class="tag" style="background:' + tc + '">' + (CAT[it.c] || it.c) + '</span><span class="dot"></span><span>' + ytype + '</span>' + (it.d ? '<span class="dot"></span><span>' + fmtDate(it.d) + '</span>' : '') + '</div></div>' +
       '</div>' +
       '<p class="desc">' + esc(it.t && it.t !== it.n ? it.t : ytype + '，复制远程地址后在 Quantumult X 中引用。') + '</p>' +
-      '<button class="get" data-act="get">' + actionLabel(it) + '</button>' +
+      '<div class="card-actions">' +
+        '<button class="act-btn" data-act="detail" title="查看详情" aria-label="查看详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>' +
+        '<button class="act-btn fav-btn' + (fav ? ' active' : '') + '" data-act="fav" title="收藏" aria-label="收藏">' + (fav ? '♥' : '♡') + '</button>' +
+        '<button class="get" data-act="get">' + actionLabel(it) + '</button>' +
+      '</div>' +
       '</article>';
   }
 
@@ -254,6 +258,17 @@
         e.stopPropagation();
         if (window.location.protocol === 'quantumult-x:') window.location.href = importLink(it);
         else copy(importLink(it));
+      } else if (act.dataset.act === 'detail') {
+        e.stopPropagation(); openDetail(it);
+      } else if (act.dataset.act === 'fav') {
+        e.stopPropagation();
+        var i = favs.indexOf(it.id);
+        if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); }
+        else { favs.push(it.id); toast('已加入收藏'); }
+        save('qx_favs', favs);
+        act.classList.toggle('active', i < 0);
+        act.textContent = i < 0 ? '♥' : '♡';
+        render();
       }
     });
     $('#themeBtn').onclick = cycleTheme;
@@ -261,12 +276,14 @@
     $('#brandBtn').onclick = showAbout;
     $('#dlgClose').onclick = function () { $('#dlg').close(); };
     $('#dlg').addEventListener('click', function (e) { if (e.target === $('#dlg')) $('#dlg').close(); });
-    var topbar = $('.topbar');
+    var topbar = $('.topbar'), toTop = $('#toTop');
     function onScroll() {
       if (topbar) topbar.classList.toggle('scrolled', window.scrollY > 12);
+      if (toTop) toTop.classList.toggle('show', window.scrollY > 420);
       if (window.innerHeight + window.scrollY > document.body.offsetHeight - 400) loadMore();
     }
     window.addEventListener('scroll', onScroll, { passive: true });
+    if (toTop) toTop.onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
     onScroll();
   }
 
