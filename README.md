@@ -1,0 +1,54 @@
+# XiaoMao脚本库（XM脚本库 · 静态页面）
+
+为 [QxScript](https://github.com/xiaomaoJT/QxScript) 仓库脚本制作的静态索引页，支持桌面、平板与手机全平台访问。
+
+## 功能
+
+- **675 条资源**：收录仓库全部资源 —— 重写脚本 592、定时任务 17、分流规则 11、完整配置 17、BoxJS 订阅 3、文档教程 15、辅助工具 20
+- **搜索 / 分组筛选**：一级按资源大类（脚本 / 自动任务 / 分流 / 配置 / 订阅 / 文档 / 工具），二级在脚本类下按功能（去广告 / 会员解锁 / 签到打卡 / 其他脚本）细分
+- **一键导入**：重写脚本生成 `quantumult-x:///add-resource` 链接；任务脚本提供远程地址复制
+- **收藏 / 主题 / 详情**：本地收藏、昼夜主题切换、脚本详情弹窗
+- **品牌与频道**：XiaoMao 骑行动画徽章、XiaoMao 标识、仓库主页与 **XiaoMao 频道**（头部胶囊 + 推广横幅 + 页脚 + 关于弹窗，多处高优先级入口）
+- **反馈与社群**：意见反馈表、Telegram 交流群、XiaoMao 机器人（首屏入口卡 + 页脚 + 关于弹窗）
+- **响应式**：桌面三列、平板两列、手机单列；移动端触摸目标 ≥44px，横滑分类、弹窗可滚动
+
+## 品牌链接
+
+| 入口 | 地址 |
+| :-- | :-- |
+| XiaoMao 频道（重点） | https://t.me/ListenToMao |
+| 仓库主页 | https://github.com/xiaomaoJT/QxScript |
+| 脚本仓库 | https://github.com/xiaomaoJT/QxScript |
+| 意见反馈 | https://docs.google.com/spreadsheets/d/18VmtvHjlbksm3DVZIAJeYAHnj-AnRkK4lLBmTWjTVi8/edit?usp=drive_web&ouid=101726024879927741843 |
+| 交流群 | https://t.me/hSuMjrQppKE5MWU9 |
+| 机器人 | https://t.me/Xiao_MaoMao_bot |
+
+## 素材
+
+`assets/logo.gif` 由「小帽集团」原始骑行动画 gif 抠除白底生成（透明背景，保留 12 帧动画），用于头部品牌徽章、页脚与关于弹窗。
+
+## 文件
+
+| 文件 | 说明 |
+| :-- | :-- |
+| `index.html` | 页面结构 |
+| `style.css` | 页面样式（含昼夜模式、移动端适配与动效） |
+| `app.js` | 交互逻辑（无依赖） |
+| `data.js` | 全量资源数据（由 `gen_data.py` 扫描仓库生成，675 条） |
+| `gen_data.py` | 数据生成脚本：扫描 QxScript 仓库，保留原脚本条目并追加分流 / 配置 / 订阅 / 文档 / 工具等资源 |
+
+## 本地预览
+
+```bash
+cd /Users/xiaomao/Documents/Projects/QuantumultX/QxWeb
+python3 -m http.server 8899
+# 浏览器打开 http://127.0.0.1:8899/
+```
+
+## 部署
+
+纯静态站点，可直接丢到任意静态托管（GitHub Pages / Cloudflare Pages / 腾讯云COS 等），无需构建。
+
+## 数据更新
+
+在 QxWeb 目录运行 `python3 gen_data.py` 即可重新扫描 QxScript 仓库全量资源并覆盖生成 `data.js`。脚本会从文件头部提取标题与 `@LastMod` / 更新时间，自动排除明文源码、备份、图片与缓存文件。

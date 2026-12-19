@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>XiaoMao脚本库 · XM脚本库</title>
+<meta name="description" content="XiaoMao脚本库（XM脚本库）—— Quantumult X 全资源库：重写脚本、定时任务、分流规则、完整配置、BoxJS 订阅与文档教程。提供检索、分类与一键导入。">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-title" content="XM脚本库">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 氛围背景 -->
+<div class="aurora" aria-hidden="true"></div>
+
+<!-- 顶部导航 -->
+<nav class="topbar" aria-label="顶部导航">
+  <div class="nav-glass">
+    <button class="brand-chip" id="brandBtn" title="关于 XiaoMao脚本库" aria-label="关于 XiaoMao脚本库">
+      <span class="chip-sheen"></span><img src="assets/logo.gif" alt="XiaoMao脚本库">
+    </button>
+    <div class="brand-meta"><b>XiaoMao脚本库</b><small>XM · SCRIPT LIBRARY</small></div>
+    <div class="nav-spacer"></div>
+    <a class="nav-chan" href="https://t.me/ListenToMao" target="_blank" rel="noopener" title="XiaoMao 频道">
+      <span class="chan-live"></span><span>频道</span><span class="nav-chan-arrow">↗</span>
+    </a>
+    <button id="themeBtn" class="nav-icon" title="切换主题" aria-label="切换主题"></button>
+    <button id="aboutBtn" class="nav-icon" title="关于" aria-label="关于"></button>
+  </div>
+</nav>
+
+<main class="page">
+  <!-- 主视觉区 -->
+  <section class="hero">
+    <div class="hero-head">
+      <span class="hero-badge"><i></i> XIAOMAO · SCRIPT LIBRARY</span>
+      <h1><span class="h1-main">把复杂交给规则</span><span class="h1-sub grad">把简单留给你</span></h1>
+      <p class="hero-sub">重写 · 解锁 · 签到 · 任务，支持检索、分类与一键导入。</p>
+      <div class="hero-actions">
+        <a class="hero-chan" href="https://t.me/ListenToMao" target="_blank" rel="noopener">加入 XiaoMao 频道 ↗</a>
+        <a class="hero-repo" href="https://github.com/xiaomaoJT/QxScript" target="_blank" rel="noopener">脚本仓库 ↗</a>
+      </div>
+    </div>
+    <div class="hero-stats">
+      <div><b id="statTotal" data-to="0">0</b><span>资源总数</span></div>
+      <div><b id="statRewrite" data-to="0">0</b><span>重写脚本</span></div>
+      <div><b id="statTask" data-to="0">0</b><span>定时任务</span></div>
+      <div><b id="statCat" data-to="7">0</b><span>资源大类</span></div>
+    </div>
+  </section>
+
+  <!-- 频道推广横幅（重点） -->
+  <a class="channel-banner" href="https://t.me/ListenToMao" target="_blank" rel="noopener">
+    <span class="cb-orb"></span>
+    <span class="cb-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></span>
+    <span class="cb-text"><b>第一时间获取脚本更新</b><small>订阅 XiaoMao 频道 · Telegram @ListenToMao</small></span>
+    <span class="cb-btn">立即加入 ↗</span>
+  </a>
+
+  <!-- 反馈与社群入口 -->
+  <section class="quick-links" aria-label="反馈与社群">
+    <a class="ql-item ql-feedback" href="https://docs.google.com/spreadsheets/d/18VmtvHjlbksm3DVZIAJeYAHnj-AnRkK4lLBmTWjTVi8/edit?usp=drive_web&amp;ouid=101726024879927741843" target="_blank" rel="noopener">
+      <span class="ql-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.8 9.8 0 0 1-3.4-.6L3 21l1.7-4.5A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></svg></span>
+      <span class="ql-txt"><b>意见反馈</b><small>提交建议与问题</small></span>
+      <span class="ql-arrow" aria-hidden="true">↗</span>
+    </a>
+    <a class="ql-item ql-group" href="https://t.me/hSuMjrQppKE5MWU9" target="_blank" rel="noopener">
+      <span class="ql-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+      <span class="ql-txt"><b>交流群</b><small>Telegram 群聊</small></span>
+      <span class="ql-arrow" aria-hidden="true">↗</span>
+    </a>
+    <a class="ql-item ql-bot" href="https://t.me/Xiao_MaoMao_bot" target="_blank" rel="noopener">
+      <span class="ql-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 8V5M12 3v.01M8 14h.01M16 14h.01M8 17h8"/></svg></span>
+      <span class="ql-txt"><b>机器人</b><small>@Xiao_MaoMao_bot</small></span>
+      <span class="ql-arrow" aria-hidden="true">↗</span>
+    </a>
+  </section>
+
+  <!-- 检索工具栏 -->
+  <section class="toolbar">
+    <div class="search">
+      <span class="ico-search" aria-hidden="true"></span>
+      <input id="q" type="search" placeholder="搜索脚本名称 / 功能，如 酷安、签到、去广告" autocomplete="off" spellcheck="false">
+      <button id="clearQ" class="clear" title="清空" aria-label="清空">×</button>
+    </div>
+    <div class="filter-groups">
+      <div class="opts" id="groups">
+        <button data-group="all" class="sel">全部资源</button>
+        <button data-group="script">脚本类</button>
+        <button data-group="task">自动任务</button>
+        <button data-group="filter">分流类</button>
+        <button data-group="config">配置类</button>
+        <button data-group="sub">订阅类</button>
+        <button data-group="doc">文档类</button>
+        <button data-group="tool">工具类</button>
+        <button data-group="fav" title="我的收藏">♥ 收藏</button>
+      </div>
+      <div class="opts subcats" id="subcats" hidden>
+        <span class="subcats-label">脚本分类</span>
+        <button data-cat="all" class="sel">全部脚本</button>
+        <button data-cat="clean">去广告</button>
+        <button data-cat="vip">会员解锁</button>
+        <button data-cat="sign">签到打卡</button>
+        <button data-cat="other">其他脚本</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="row">
+    <div><b id="countTitle">全部脚本</b><small id="countNum"></small></div>
+    <button id="sortBtn">基于更新 <span aria-hidden="true">⇅</span></button>
+  </div>
+
+  <div id="list"></div>
+  <div id="sentinel" class="sentinel"></div>
+
+  <!-- 页脚 -->
+  <footer class="site-foot">
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <img src="assets/logo.gif" alt="XiaoMao脚本库">
+        <div><b>XiaoMao脚本库 · XM</b><small>把复杂交给规则，把简单留给你</small></div>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/xiaomaoJT/QxScript" target="_blank" rel="noopener">QxScript 仓库 ↗</a>
+        <a href="https://github.com/xiaomaoJT/QxScript/blob/main/UPDATELOG.md" target="_blank" rel="noopener">更新日志 ↗</a>
+        <a class="foot-chan" href="https://t.me/ListenToMao" target="_blank" rel="noopener">XiaoMao 频道 ↗</a>
+        <a href="https://docs.google.com/spreadsheets/d/18VmtvHjlbksm3DVZIAJeYAHnj-AnRkK4lLBmTWjTVi8/edit?usp=drive_web&amp;ouid=101726024879927741843" target="_blank" rel="noopener">意见反馈 ↗</a>
+        <a href="https://t.me/hSuMjrQppKE5MWU9" target="_blank" rel="noopener">交流群 ↗</a>
+        <a href="https://t.me/Xiao_MaoMao_bot" target="_blank" rel="noopener">机器人 ↗</a>
+      </div>
+      <p class="foot-note">脚本仅供学习参考，请于下载后 24 小时内删除 · © XiaoMao脚本库 · XM SCRIPT LIBRARY</p>
+    </div>
+  </footer>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dlg">
+  <div class="head">
+    <button id="dlgFav" class="fav" title="收藏" aria-label="收藏">♡</button>
+    <h2 id="dlgTitle"></h2>
+    <button id="dlgClose" title="关闭" aria-label="关闭">×</button>
+  </div>
+  <div id="dlgBody"></div>
+</dialog>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

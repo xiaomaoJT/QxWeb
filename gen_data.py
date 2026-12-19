@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""全量扫描 QxScript 仓库，生成网站 data.js。
+保留原有 609 条脚本记录，追加分流 / 配置 / 订阅 / 文档 / 辅助脚本等资源。
+"""
+import json, re, subprocess, os
+
+REPO = '/Users/xiaomao/Documents/Projects/QuantumultX/QxScript'
+WEB = '/Users/xiaomao/Documents/Projects/QuantumultX/QxWeb'
+RAW = 'https://raw.githubusercontent.com/xiaomaoJT/QxScript/main/'
+BLOB = 'https://github.com/xiaomaoJT/QxScript/blob/main/'
+OLD_WEB_DATA = WEB + '/data.js'
+
+def load_existing():
+    s = open(OLD_WEB_DATA, encoding='utf-8').read()
+    m = re.search(r'window\.QX_DATA\s*=\s*(\[.*\])\s*;?\s*$', s, re.S)
+    return json.loads(m.group(1)), set(x['u'].split('/main/')[-1] for x in json.loads(m.group(1)))
+
+def git_files():
+    out = subprocess.check_output(['git', '-C', REPO, 'ls-files', '-z']).decode('utf-8')
+    return [f for f in out.split('\0') if f]
+
+def clean_title(t):
+    """清理转义反斜杠与噪声。"""
+    t = re.sub(r'\\(.)', r'\1', t)  # \阿\里\ -> 阿里
+    t = re.sub(r'[\*#\\]+$', '', t).strip()
+    t = re.sub(r'\s+', ' ', t)
+    return t.strip(' */#:\\')
+
+DATE_RE = re.compile(r'(?:最近)?更新时间[：:\s]*(\d{8})|@LastMod[：:\s]*(\d{4}-\d{2}-\d{2})')
+
+def extract_date(head):
+    m = DATE_RE.search(head)
+    if not m: return ''
+    d = m.group(1) or m.group(2)
+    return d[:4]+'-'+d[4:6]+'-'+d[6:] if len(d)==8 else d
+
+def title_from_head(path, fallback):
+    """从文件头部注释提取标题与日期；提取不到时用命名语义兜底。"""
+    try:
+        head = open(path, encoding='utf-8').read(2000)
+    except (UnicodeDecodeError, OSError):
+        return fallback, ''
+    date = extract_date(head)
+    t = ''
+    # 1) 规范化标题字段：@Name / @Desc / @description / 脚本功能 / # 头部标题 / HTML title
+    for pat in [r'@Desc(?:ription)?\s*[：:]\s*(.+)', r'脚本功能\s*[：:]\s*(.+)',
+                r'@Name\s*[：:]\s*(.+)', r'<title>(.+?)</title>',
+                r'#\s*>\s*/\*\s*(.+)', r'(?:脚本类型)\s*[：:]\s*.*?·\s*(.+)']:
+        m = re.search(pat, head)
+        if m:
+            cand = clean_title(m.group(1))
+            if cand and not cand.lower().endswith('.js'):
+                t = cand; break
+    # 2) 注释行里的首个有意义中文描述行（跳过元信息/警告/链接/配置/代码）
+    if not t:
+        stop = ('使用方法', '小版本', '更新时间', '最近更新', '仅供', '脚本发布', '下载地址',
+                '微信公众号', '提示', '建议', '配置内', '基于', '感谢', '本配置核心节点')
+        for line in head.splitlines():
+            s = line.strip().lstrip('#').strip().lstrip('*').strip()
+            if not s or s.startswith(('http', 'const ', 'let ', 'var ', '{', '}', '<', '[', 'payload', 'if ', '$', '//', 'geo_')):
+                continue
+            if s.startswith('[') or re.match(r'^(mitm|rewrite|task_local|filter|hostname)\b', s):
+                continue
+            if any(s.startswith(k) for k in stop):
+                continue
+            if re.match(r'^(Author|Name|Desc|LastMod)', s):
+                continue
+            if re.match(r'^XiaoMao[\s·_]*[:：@]', s):
+                continue
+            if re.match(r'^[🚨⚠❕❌✅★↗⬇️]', s):
+                continue
+            if 'http://' in s or 'https://' in s or 't.me/' in s:
+                continue
+            # 代码行不是标题
+            if re.search(r'[`\[\]{}()]|=>|\bmsg\(|\blg\.|\bkv\.|\$\w+\(|["\']\s*[:,}]', s):
+                continue
+            # 使用步骤 / 编号列表不是标题
+            if re.match(r'^\d+[、.．]', s) or re.match(r'^[（(]\d+[)）]', s):
+                continue
+            if ('>' in s and 'QX' in s) or s.startswith(('1、', '2、', '3、')):
+                continue
+            # 必须是中文标题行，纯英文 App 名（如 ParkFee）不作标题
+            if re.search(r'[\u4e00-\u9fff]', s):
+                t = clean_title(s); break
+    # 3) 纯英文文件名/标识兜底，避免代码味标题
+    if not t:
+        t = fallback
+    if re.match(r'^[\{\}\[\]<>/\\]|^(payload|const|let|var|if)\b|^\[|https?://|hostname\b', t) or t in ('test.js','test'):
+        t = fallback
+    # 过长标题截断到 40 字，避免弹窗标题溢出
+    if len(t) > 40:
+        t = t[:40].rstrip(' ，,·、#') + '…'
+    return t, date
+
+def classify(path):
+    """返回 (type_y, category_c, 是否收录)。"""
+    p = path
+    # 明确排除
+    if '/source/' in p or '/backup/' in p or '/icon/' in p or '/demo/' in p:
+        return None
+    if p.endswith(('.png', '.jpg', '.jpeg', '.gif', '.DS_Store', '.gitignore')) or '配置图解' in p:
+        return None
+    # 分流规则
+    if p.startswith('filter/') and p.endswith(('.list', '.yaml', '.yml')):
+        return ('filter', 'filter', True)
+    # 懒人完整配置 / 重写配置
+    if p.endswith('.conf'):
+        return ('config', 'config', True)
+    if p.startswith('lazy/') and p.endswith(('.yaml', '.yml')):
+        return ('config', 'config', True)
+    # BoxJS 订阅 json
+    if p.endswith('.json') and p.startswith('rewrite/boxJS/'):
+        return ('sub', 'sub', True)
+    # 文本规则 / snippet
+    if p.endswith(('.txt', '.snippet')):
+        return ('tool', 'tool', True)
+    # 辅助脚本（非已收录的 boxJS 主脚本 / 任务脚本）
+    if p.endswith('.js'):
+        return ('tool', 'tool', True)  # 未被 existing 覆盖的 js
+    # 文档
+    if p.endswith('.md'):
+        return ('doc', 'doc', True)
+    if p.endswith(('.html',)):
+        return ('doc', 'doc', True)
+    return None
+
+def main():
+    existing, covered = load_existing()
+    # 已有文档条目：raw 地址改为 GitHub blob 页面，Markdown 才能渲染查看
+    for x in existing:
+        if x.get('y') == 'doc' and x.get('u', '').startswith(RAW):
+            x['u'] = BLOB + x['u'][len(RAW):]
+    files = git_files()
+    added = []
+    for p in files:
+        if p in covered:
+            continue
+        cls = classify(p)
+        if not cls:
+            continue
+        y, c, _ = cls
+        name = os.path.basename(p)
+        ident = re.sub(r'\.[^.]+$', '', name)
+        # id 全局唯一：用完整路径扁平化；不同扩展名的同名文件保留扩展名区分
+        same_stem = [q for q in files if q.rsplit('.', 1)[0] == p.rsplit('.', 1)[0]]
+        stem = p if len(same_stem) > 1 else p.rsplit('.', 1)[0]
+        ident = re.sub(r'[^0-9A-Za-z\u4e00-\u9fff]+', '_', stem).strip('_')
+
+        # 语义兜底标题（按类型 + 路径）
+        sem = {
+            'rewrite/boxJS/XiaoMao.json': 'BoxJS 辅助脚本订阅',
+            'rewrite/boxJS/XiaoMaoAutoTask.json': '自动任务合集订阅',
+            'rewrite/boxJS/XiaoMaoReverseTools.json': '逆向工具箱订阅',
+        }
+        fallback = sem.get(p, name)
+        title, date = title_from_head(REPO + '/' + p, fallback)
+        # 代码味 / JSON 片段标题退回语义兜底
+        if re.match(r'^[\{\}\[`"\']|^(const|let|var|function)\b|^\W*msg\(', title) or title.count('`') >= 2:
+            title = fallback
+        if y == 'doc' and title in ('环境信息',):
+            title = '使用说明 · ' + os.path.basename(os.path.dirname(p))
+        item = {
+            'id': ident,
+            'n': name,
+            't': title,
+            'd': date,
+            'c': c,
+            'y': y,
+            'u': (BLOB if y == 'doc' else RAW) + p,
+        }
+        added.append(item)
+    data = existing + added
+    out = 'window.QX_DATA = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    open(OLD_WEB_DATA, 'w', encoding='utf-8').write(out)
+    from collections import Counter
+    print('existing:', len(existing), 'added:', len(added), 'total:', len(data))
+    print('added by y:', Counter(x['y'] for x in added))
+    print('added by c:', Counter(x['c'] for x in added))
+
+if __name__ == '__main__':
+    main()
