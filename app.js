@@ -161,15 +161,15 @@
     $('#dlg').showModal();
   }
 
-  function copy(text) {
+  function copy(text, silent) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast('已复制到剪贴板'); }, function () { fallbackCopy(text); });
-    } else fallbackCopy(text);
+      navigator.clipboard.writeText(text).then(function () { if (!silent) toast('已复制到剪贴板'); }, function () { fallbackCopy(text, silent); });
+    } else fallbackCopy(text, silent);
   }
-  function fallbackCopy(text) {
+  function fallbackCopy(text, silent) {
     var ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast('已复制到剪贴板'); } catch (e) { toast('复制失败，请长按选择'); }
+    try { document.execCommand('copy'); if (!silent) toast('已复制到剪贴板'); } catch (e) { toast('复制失败，请长按选择'); }
     document.body.removeChild(ta);
   }
 
@@ -256,8 +256,17 @@
       if (!act) { openDetail(it); return; }
       if (act.dataset.act === 'get') {
         e.stopPropagation();
-        if (window.location.protocol === 'quantumult-x:') window.location.href = importLink(it);
-        else copy(importLink(it));
+        var link = importLink(it);
+        if (window.location.protocol === 'quantumult-x:') {
+          window.location.href = link;
+        } else if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+          copy(link, true);
+          toast('已复制导入链接，正在打开 Quantumult X…');
+          setTimeout(function () { window.location.href = link; }, 350);
+        } else {
+          copy(link, true);
+          toast('导入链接已复制，请在 Quantumult X 中粘贴引用');
+        }
       } else if (act.dataset.act === 'detail') {
         e.stopPropagation(); openDetail(it);
       } else if (act.dataset.act === 'fav') {

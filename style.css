@@ -109,7 +109,7 @@ body.light .aurora{
 .brand-meta small{font-size:9px;color:var(--ink-3);letter-spacing:1.1px;font-weight:650;margin-top:3px;white-space:nowrap}
 .nav-spacer{flex:1}
 .nav-chan{
-  display:flex;align-items:center;gap:8px;height:36px;padding:0 15px;border-radius:999px;flex:none;
+  display:flex;align-items:center;gap:8px;height:38px;padding:0 15px;border-radius:12px;flex:none;
   font-size:13px;font-weight:650;color:#fff;
   background:linear-gradient(135deg,var(--chan),var(--accent-3));
   box-shadow:0 4px 16px rgba(10,132,255,.32),inset 0 1px 0 rgba(255,255,255,.28);
@@ -427,7 +427,7 @@ body.light .aurora::after{background:radial-gradient(circle,rgba(0,113,227,.05),
   .brand-chip img{width:41px;height:41px}
   .brand-meta b{font-size:13px}
   .brand-meta small{font-size:8px;letter-spacing:.6px}
-  .nav-chan{height:44px;padding:0 11px;gap:5px;font-size:12px}
+  .nav-chan{height:44px;padding:0 11px;gap:5px;font-size:12px;border-radius:12px}
   .nav-chan-arrow{display:none}
   .nav-icon{width:44px;height:44px}
   .page{padding:0 12px}
