@@ -268,6 +268,7 @@ article:hover{transform:translateY(-5px);box-shadow:var(--shadow-hover);border-c
 }
 .get:hover{background:linear-gradient(135deg,var(--accent),var(--accent-3));color:#fff;border-color:transparent;box-shadow:0 8px 24px rgba(10,132,255,.3)}
 .favmark{position:absolute;top:16px;right:18px;color:#ff375f;font-size:15px}
+.tag-dual{background:linear-gradient(135deg,#5e5ce6,#0a84ff)!important;color:#fff}
 .to-top{
   position:fixed;right:22px;bottom:26px;z-index:25;width:46px;height:46px;border-radius:50%;
   display:grid;place-items:center;color:var(--ink);background:var(--glass-2);border:1px solid var(--stroke-hi);
@@ -337,6 +338,11 @@ dialog[open]{animation:rise .4s var(--ease)}
 .about-brand h3{margin:0;font-size:22px;font-weight:700;letter-spacing:-.03em}
 .about-brand p{margin:5px 0 0;font-size:13px;color:var(--ink-2)}
 .detail{font-size:14px;color:var(--ink-2);line-height:1.7}
+.sec-h{font-size:15px;margin:20px 0 8px}
+.guide{font-size:13px;line-height:1.75;color:var(--ink-2);background:var(--fill);border:1px solid var(--stroke);border-radius:14px;padding:14px 16px;word-break:break-all}
+.guide a{color:var(--accent);text-decoration:none}
+.guide a:hover{text-decoration:underline}
+.task-cfg{font-size:11.5px;max-height:150px;margin-bottom:0}
 .meta-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:8px 0 18px}
 .meta-grid>div{background:var(--fill);border:1px solid var(--stroke);border-radius:14px;padding:12px 14px}
 .meta-grid span{font-size:11px;color:var(--ink-3)}

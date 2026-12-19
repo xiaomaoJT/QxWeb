@@ -93,6 +93,55 @@ def title_from_head(path, fallback):
         t = t[:40].rstrip(' ，,·、#') + '…'
     return t, date
 
+def script_path_from_url(u):
+    """把 raw/blob URL 还原为仓库内路径。"""
+    for prefix in (RAW, BLOB):
+        if u.startswith(prefix):
+            return u[len(prefix):]
+    return None
+
+def extract_guide(path):
+    """从脚本头部提取使用方法；返回 (是否脚本+任务, 指引文本, 定时任务配置行)。"""
+    try:
+        head = open(path, encoding='utf-8').read(4000)
+    except (UnicodeDecodeError, OSError):
+        return False, '', ''
+    i = head.find('使用方法')
+    if i < 0:
+        return False, '', ''
+    tail = head[i:]
+    ends = [x for x in (tail.find('[mitm]'), tail.find('[rewrite_local]'),
+                        tail.find('********************************/')) if x > 0]
+    block = tail[:min(ends)] if ends else tail
+    lines = []
+    for raw in block.splitlines():
+        s = raw.strip().lstrip('*#').strip()
+        if s:
+            lines.append(s)
+    dual = any('task_local' in l.lower() for l in lines)
+    # cron 可能是 5 段（0 8 * * *）或 6 段（0 0 1 * * ?），后面紧跟脚本 URL
+    task_re = re.compile(r'^(?:\S+\s+){5,6}https?://\S+')
+    task = '\n'.join(l for l in lines if task_re.match(l))
+    return dual, '\n'.join(lines), task
+
+def enrich_item(x):
+    """给条目补充操作指引与双用途标记（生成前先清掉旧值）。"""
+    for k in ('dual', 'guide', 'task'):
+        x.pop(k, None)
+    p = script_path_from_url(x.get('u', ''))
+    if not p or not p.endswith('.js'):
+        return
+    fp = os.path.join(REPO, p)
+    if not os.path.exists(fp):
+        return
+    dual, guide, task = extract_guide(fp)
+    if guide:
+        x['guide'] = guide
+    if dual:
+        x['dual'] = True
+    if task:
+        x['task'] = task
+
 def classify(path):
     """返回 (type_y, category_c, 是否收录)。"""
     p = path
@@ -131,6 +180,7 @@ def main():
     for x in existing:
         if x.get('y') == 'doc' and x.get('u', '').startswith(RAW):
             x['u'] = BLOB + x['u'][len(RAW):]
+        enrich_item(x)
     files = git_files()
     added = []
     for p in files:
@@ -169,6 +219,7 @@ def main():
             'y': y,
             'u': (BLOB if y == 'doc' else RAW) + p,
         }
+        enrich_item(item)
         added.append(item)
     data = existing + added
     out = 'window.QX_DATA = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n'

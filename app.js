@@ -85,7 +85,7 @@
         '<div class="tile" style="background:' + col + '">' + ic + '</div>' +
         '<div class="title"><span class="t">' + esc(it.t || it.n) + '</span>' +
         '<span class="id">' + esc(it.n) + '</span>' +
-        '<div class="data"><span class="tag" style="background:' + tc + '">' + (CAT[it.c] || it.c) + '</span><span class="dot"></span><span>' + ytype + '</span>' + (it.d ? '<span class="dot"></span><span>' + fmtDate(it.d) + '</span>' : '') + '</div></div>' +
+        '<div class="data"><span class="tag" style="background:' + tc + '">' + (CAT[it.c] || it.c) + '</span>' + (it.dual ? '<span class="tag tag-dual">脚本 + 任务</span>' : '') + '<span class="dot"></span><span>' + ytype + '</span>' + (it.d ? '<span class="dot"></span><span>' + fmtDate(it.d) + '</span>' : '') + '</div></div>' +
       '</div>' +
       '<p class="desc">' + esc(it.t && it.t !== it.n ? it.t : ytype + '，复制远程地址后在 Quantumult X 中引用。') + '</p>' +
       '<div class="card-actions">' +
@@ -131,6 +131,14 @@
     state.shown += state.per; render();
   }
 
+  function guideHTML(g) {
+    return esc(g).split('\n').map(function (line) {
+      return line.replace(/https?:\/\/[^\s<]+/g, function (u) {
+        return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
+      });
+    }).join('<br>');
+  }
+
   function openDetail(it) {
     var fav = favs.indexOf(it.id) >= 0;
     $('#dlgTitle').textContent = it.t || it.n;
@@ -140,12 +148,14 @@
     body.innerHTML =
       '<div class="meta-grid">' +
         '<div><span>标识</span><b>' + esc(it.id) + '</b></div>' +
-        '<div><span>类型</span><b>' + (YTYPE[it.y] || '资源') + '</b></div>' +
+        '<div><span>类型</span><b>' + (it.dual ? '脚本 + 任务' : (YTYPE[it.y] || '资源')) + '</b></div>' +
         '<div><span>分类</span><b>' + (CAT[it.c] || it.c) + '</b></div>' +
         '<div><span>更新</span><b>' + fmtDate(it.d) + '</b></div>' +
       '</div>' +
       '<div class="detail">' + esc(it.t && it.t !== it.n ? it.t : '该脚本来自 XiaoMao脚本库 · QxScript 仓库。') + '</div>' +
-      '<h3 style="font-size:15px;margin:20px 0 8px">远程地址</h3><pre>' + esc(it.u) + '</pre>' +
+      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide) + '</div>' : '') +
+      (it.task ? '<h3 class="sec-h">定时任务配置</h3><pre class="task-cfg">' + esc(it.task) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button>' : '') +
+      '<h3 class="sec-h">远程地址</h3><pre>' + esc(it.u) + '</pre>' +
       (isImportable(it)
         ? '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 Quantumult X</a>'
         : '<a class="btn sub" href="#" id="dCopy">复制远程地址</a>') +
@@ -153,6 +163,8 @@
       '<div class="note">导入后请确认已开启「资源解析器」；解锁类脚本请勿共存，使用后及时关闭。</div>';
     var cp = $('#dCopy');
     if (cp) cp.onclick = function (e) { e.preventDefault(); copy(it.u); };
+    var tcp = $('#dTaskCopy');
+    if (tcp) tcp.onclick = function () { copy(it.task); };
     $('#dlgFav').onclick = function () {
       var i = favs.indexOf(it.id);
       if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); } else { favs.push(it.id); toast('已加入收藏'); }
