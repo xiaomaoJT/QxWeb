@@ -131,12 +131,34 @@
     state.shown += state.per; render();
   }
 
-  function guideHTML(g) {
-    return esc(g).split('\n').map(function (line) {
-      return line.replace(/https?:\/\/[^\s<]+/g, function (u) {
-        return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
-      });
-    }).join('<br>');
+  function isCronLine(s) { return /^(?:\S+\s+){5,6}https?:\/\//.test(s); }
+  function inlineLinks(s) {
+    return esc(s).replace(/https?:\/\/[^\s<>()（）]+/g, function (u) {
+      return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
+    });
+  }
+  // 结构化操作指引：标签 / 编号步骤 / 可复制链接 / 提示 / 普通行
+  function guideHTML(g, taskStr) {
+    var taskLines = (taskStr || '').split('\n').filter(Boolean);
+    var out = [];
+    (g || '').split('\n').forEach(function (raw) {
+      var s = raw.trim();
+      if (!s) return;
+      if (isCronLine(s) && taskLines.indexOf(s) >= 0) return; // 交给「定时任务配置」区块展示
+      if (/^使用方法[：:]?$/.test(s) || /^说明[：:]?$/.test(s) || /^\[task_local\]/.test(s)) {
+        out.push('<div class="g-label">' + esc(s) + '</div>');
+      } else if (/^https?:\/\/\S+$/.test(s)) {
+        out.push('<div class="g-url"><a href="' + s + '" target="_blank" rel="noopener">' + esc(s) + '</a><button class="g-copy" data-copy="' + esc(s) + '" title="复制链接" aria-label="复制链接">⧉</button></div>');
+      } else if (/^\d+[、.．]\s*/.test(s)) {
+        var m = s.match(/^(\d+)[、.．]\s*(.*)$/);
+        out.push('<div class="g-step"><span class="g-num">' + m[1] + '</span><span class="g-step-tx">' + inlineLinks(m[2]) + '</span></div>');
+      } else if (/⚠️/.test(s) || /^【/.test(s) || /^[（(]/.test(s)) {
+        out.push('<div class="g-hint">' + inlineLinks(s) + '</div>');
+      } else {
+        out.push('<div class="g-line">' + inlineLinks(s) + '</div>');
+      }
+    });
+    return out.join('');
   }
 
   function openDetail(it) {
@@ -153,18 +175,21 @@
         '<div><span>更新</span><b>' + fmtDate(it.d) + '</b></div>' +
       '</div>' +
       '<div class="detail">' + esc(it.t && it.t !== it.n ? it.t : '该脚本来自 XiaoMao脚本库 · QxScript 仓库。') + '</div>' +
-      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide) + '</div>' : '') +
-      (it.task ? '<h3 class="sec-h">定时任务配置</h3><pre class="task-cfg">' + esc(it.task) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button>' : '') +
-      '<h3 class="sec-h">远程地址</h3><pre>' + esc(it.u) + '</pre>' +
+      '<h3 class="sec-h">脚本远程地址</h3><pre>' + esc(it.u) + '</pre>' +
       (isImportable(it)
         ? '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 Quantumult X</a>'
         : '<a class="btn sub" href="#" id="dCopy">复制远程地址</a>') +
+      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide, it.task) + '</div>' : '') +
+      (it.task ? '<h3 class="sec-h">定时任务配置</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(it.task) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button></div>' : '') +
       '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(it.u) + '">' + (it.y === 'doc' ? '在 GitHub 中查看文档 ↗' : '在浏览器中查看源码 ↗') + '</a>' +
       '<div class="note">导入后请确认已开启「资源解析器」；解锁类脚本请勿共存，使用后及时关闭。</div>';
     var cp = $('#dCopy');
     if (cp) cp.onclick = function (e) { e.preventDefault(); copy(it.u); };
     var tcp = $('#dTaskCopy');
     if (tcp) tcp.onclick = function () { copy(it.task); };
+    $$('.g-copy', body).forEach(function (b) {
+      b.onclick = function () { copy(b.getAttribute('data-copy')); };
+    });
     $('#dlgFav').onclick = function () {
       var i = favs.indexOf(it.id);
       if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); } else { favs.push(it.id); toast('已加入收藏'); }

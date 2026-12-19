@@ -101,28 +101,32 @@ def script_path_from_url(u):
     return None
 
 def extract_guide(path):
-    """从脚本头部提取使用方法；返回 (是否脚本+任务, 指引文本, 定时任务配置行)。"""
+    """从脚本头部提取使用方法；返回 (是否有定时任务配置行, 指引文本, 定时任务配置行)。"""
     try:
         head = open(path, encoding='utf-8').read(4000)
     except (UnicodeDecodeError, OSError):
         return False, '', ''
-    i = head.find('使用方法')
-    if i < 0:
+    # 锚点：优先「使用方法」，其次 [task_local] / 自动任务 说明块（覆盖 script/js 纯任务脚本）
+    anchors = [x for x in (head.find('使用方法'), head.find('[task_local]')) if x >= 0]
+    if not anchors:
         return False, '', ''
+    i = min(anchors)
     tail = head[i:]
     ends = [x for x in (tail.find('[mitm]'), tail.find('[rewrite_local]'),
-                        tail.find('********************************/')) if x > 0]
+                        tail.find('[filter_local]'), tail.find('********************************/')) if x > 0]
+    m = re.search(r'\n\s*\*/', tail)  # JSDoc 注释块结尾
+    if m:
+        ends.append(m.start())
     block = tail[:min(ends)] if ends else tail
     lines = []
     for raw in block.splitlines():
         s = raw.strip().lstrip('*#').strip()
         if s:
             lines.append(s)
-    dual = any('task_local' in l.lower() for l in lines)
     # cron 可能是 5 段（0 8 * * *）或 6 段（0 0 1 * * ?），后面紧跟脚本 URL
     task_re = re.compile(r'^(?:\S+\s+){5,6}https?://\S+')
     task = '\n'.join(l for l in lines if task_re.match(l))
-    return dual, '\n'.join(lines), task
+    return bool(task), '\n'.join(lines), task
 
 def enrich_item(x):
     """给条目补充操作指引与双用途标记（生成前先清掉旧值）。"""
@@ -134,13 +138,14 @@ def enrich_item(x):
     fp = os.path.join(REPO, p)
     if not os.path.exists(fp):
         return
-    dual, guide, task = extract_guide(fp)
+    has_task, guide, task = extract_guide(fp)
     if guide:
         x['guide'] = guide
-    if dual:
-        x['dual'] = True
     if task:
         x['task'] = task
+    # 脚本 + 任务：rewrite 脚本且头部含 cron 定时任务配置行
+    if has_task and x.get('y') == 'rewrite':
+        x['dual'] = True
 
 def classify(path):
     """返回 (type_y, category_c, 是否收录)。"""
