@@ -54,6 +54,8 @@
   function importLink(it) {
     var app = state.app;
     if (app === 'qx') return qxImport(it);
+    var m = adaptMeta(it);
+    if (m && m.kind === 'boxsub') return m.subscribe || it.u;
     return APPS[app].scheme + encodeURIComponent(adaptURL(it, app));
   }
   // 非 QX 端：仅展示三端确有适配文件的脚本、自动任务与分流规则
@@ -68,16 +70,24 @@
   function ytypeFor(it) {
     if (state.app === 'qx') return YTYPE[it.y] || '资源';
     var meta = adaptMeta(it);
+    if (meta && meta.kind === 'boxsub') return 'BoxJS 订阅';
     if (meta && meta.kind === 'filter') return '分流规则';
     if (meta && meta.kind === 'rewrite') return '重写规则';
+    if (meta && meta.kind === 'bundle') return '定时合集';
     if (it.dual) return '脚本 + 任务';
     if (meta && meta.cron && meta.cron.length && !(meta.scripts > 0)) return '定时模块';
     return '脚本模块';
   }
   function isImportable(it) {
-    return state.app === 'qx' ? (it.y === 'rewrite' || it.y === 'task') : supported(it, state.app);
+    if (state.app === 'qx') return it.y === 'rewrite' || it.y === 'task';
+    var m = adaptMeta(it);
+    return supported(it, state.app) && !(m && m.kind === 'boxsub');
   }
-  function actionLabel(it) { return isImportable(it) ? '一键导入' : '复制远程地址'; }
+  function actionLabel(it) {
+    var m = state.app === 'qx' ? null : adaptMeta(it);
+    if (m && m.kind === 'boxsub') return '复制订阅';
+    return isImportable(it) ? '一键导入' : '复制远程地址';
+  }
   function syncApp() {
     $$('#appRow button').forEach(function (b) { b.classList.toggle('sel', b.dataset.app === state.app); });
     var qxOnly = state.app === 'qx';
@@ -92,7 +102,7 @@
       warn.hidden = qxOnly;
       if (!warn.hidden) {
         var n = DATA.filter(function (x) { return supported(x, state.app); }).length;
-        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本、自动任务与规则资源。' +
+        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本、自动任务、规则与 BoxJS 订阅。' +
           esc(APPS[state.app].name) + ' 适配文件由 Quantumult X 脚本转换生成，可能存在适配问题；如遇导入或运行异常，请通过 ' +
           '<a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。';
       }
@@ -105,14 +115,14 @@
     var scripts = list.filter(function (x) {
       if (isQX) return x.y === 'rewrite';
       var m = adaptMeta(x);
-      return !(m && m.kind === 'filter') && !(m && m.cron && m.cron.length);
+      return !(m && (m.kind === 'filter' || m.kind === 'boxsub')) && !(m && m.cron && m.cron.length);
     }).length;
     var tasks = list.filter(function (x) {
       if (isQX) return x.y === 'task';
       var m = adaptMeta(x);
-      return !!(m && m.kind !== 'filter' && m.cron && m.cron.length);
+      return !!(m && m.kind !== 'filter' && m.kind !== 'boxsub' && m.cron && m.cron.length);
     }).length;
-    var nums = [list.length, scripts, tasks, isQX ? 7 : 4];
+    var nums = [list.length, scripts, tasks, isQX ? 7 : 5];
     ['statTotal', 'statRewrite', 'statTask', 'statCat'].forEach(function (id, i) {
       if (animate) countUp($('#' + id), nums[i]);
       else $('#' + id).textContent = nums[i];
@@ -270,6 +280,19 @@
       return '<div class="g-step"><span class="g-num">' + (i + 1) + '</span><span class="g-step-tx">' + inlineLinks(s) + '</span></div>';
     }).join('') + '</div>';
   }
+  // BoxJS 订阅：端专属安装 + 订阅 + 持久化配置指引
+  function boxsubGuideHTML(app, meta) {
+    var a = APPS[app];
+    var steps = [
+      '点击「安装 BoxJS 本体」，按提示在 ' + a.name + ' 中安装；若未自动唤起，可复制手动模块地址，在 ' + a.path + ' 中安装',
+      '打开 http://boxjs.com，进入「订阅」并添加下方订阅地址，保存后刷新应用列表',
+      '在 BoxJS 应用卡片中填写配置：' + a.name + ' 下 BoxJS 将设置写入持久化存储，脚本通过跨端兼容层读取同一份数据，无需在客户端重复配置',
+      '如遇导入或运行异常，请通过意见反馈提交'
+    ];
+    return '<div class="guide">' + steps.map(function (s, i) {
+      return '<div class="g-step"><span class="g-num">' + (i + 1) + '</span><span class="g-step-tx">' + inlineLinks(s) + '</span></div>';
+    }).join('') + '</div>';
+  }
   function filterGuideHTML(app, meta) {
     var a = APPS[app];
     var pol = meta.policies && meta.policies.length
@@ -299,13 +322,20 @@
     $('#dlgTitle').textContent = it.t || it.n;
     $('#dlgFav').classList.toggle('active', fav);
     $('#dlgFav').textContent = fav ? '♥' : '♡';
+    function bindFav() {
+      $('#dlgFav').onclick = function () {
+        var i = favs.indexOf(it.id);
+        if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); } else { favs.push(it.id); toast('已加入收藏'); }
+        save('qx_favs', favs); this.classList.toggle('active', i < 0); this.textContent = i < 0 ? '♥' : '♡'; render();
+      };
+    }
     var body = $('#dlgBody');
     var meta = adaptMeta(it);
     var taskCfg = it.task || '';
     var grid =
       '<div class="meta-grid">' +
         '<div><span>标识</span><b>' + esc(it.id) + '</b></div>' +
-        '<div><span>类型</span><b>' + (it.dual ? '脚本 + 任务' : (YTYPE[it.y] || '资源')) + '</b></div>' +
+        '<div><span>类型</span><b>' + (it.dual ? '脚本 + 任务' : (state.app === 'qx' ? (YTYPE[it.y] || '资源') : ytypeFor(it))) + '</b></div>' +
         '<div><span>分类</span><b>' + (CAT[it.c] || it.c) + '</b></div>' +
         '<div><span>更新</span><b>' + fmtDate(it.d) + '</b></div>' +
       '</div>';
@@ -329,13 +359,35 @@
       $$('.g-copy', body).forEach(function (b) {
         b.onclick = function () { copy(b.getAttribute('data-copy')); };
       });
+    } else if (meta && meta.kind === 'boxsub') {
+      var a = APPS[app];
+      body.innerHTML = grid +
+        '<div class="detail">' + esc(meta.name) + ' · 四端通用 BoxJS 订阅，包含 ' + meta.apps +
+        ' 个应用卡片与 ' + meta.settings + ' 项可持久化配置，同一订阅地址适用于 Quantumult X / Loon / Surge / Stash。</div>' +
+        '<div class="g-hint"><b>持久化说明</b>：BoxJS 在 ' + esc(a.name) +
+        ' 下将设置写入持久化存储（$persistentStore），脚本通过跨端兼容层读取同一份数据；设置项与脚本配置键一一对应，在卡片中填写后即可生效。</div>' +
+        '<h3 class="sec-h">操作指引</h3>' + boxsubGuideHTML(app, meta) +
+        '<h3 class="sec-h">订阅地址</h3><pre>' + esc(meta.subscribe) + '</pre>' +
+        '<a class="btn main" href="#" id="dSubCopy">复制订阅地址</a>' +
+        '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(meta.install) + '">安装 BoxJS 本体（' + esc(a.name) + '）↗</a>' +
+        '<h3 class="sec-h">手动安装模块地址</h3><pre>' + esc(meta.manual) + '</pre>' +
+        '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(meta.manual) + '">打开手动安装模块 ↗</a>' +
+        '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(meta.subscribe) + '">在浏览器中查看订阅 JSON ↗</a>' +
+        '<div class="note">默认会话下配置键与卡片设置项一致；若使用 BoxJS 多会话，请在同一会话内配置。卡片内个别激活提示沿用 QX 路径表述，不影响 ' +
+        esc(a.name) + ' 下的配置读写；如遇异常请通过意见反馈提交。</div>';
+      $('#dSubCopy').onclick = function (e) { e.preventDefault(); copy(meta.subscribe); };
+      bindFav();
     } else {
       var a = APPS[app], modURL = adaptURL(it, app);
       var isFilter = !!(meta && meta.kind === 'filter');
       var isRewrite = !!(meta && meta.kind === 'rewrite');
+      var isBundle = !!(meta && meta.kind === 'bundle');
       var cronOnly = !!(meta && meta.cron && meta.cron.length && !(meta.scripts > 0) && !(meta.rewrites > 0));
-      var cronCfg = !isFilter && meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
-      var desc = isFilter
+      var cronCfg = !isFilter && !isBundle && meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
+      var desc = isBundle
+        ? esc(meta.name) + ' · ' + esc(a.name) + ' 定时合集，收录 ' + meta.cron.length +
+          ' 条本仓库定时任务，已按当前客户端语法转换。'
+        : isFilter
         ? esc(meta.name) + ' · ' + esc(a.name) + ' 分流规则，共 ' + meta.rules + ' 条（策略：' +
           esc((meta.policies || []).join(' / ')) + '），已按当前客户端规则语法转换。'
         : isRewrite
@@ -359,11 +411,7 @@
             ? '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '；定时任务执行时间可按需调整，如遇异常请通过意见反馈提交。'
             : '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。') + '</div>';
     }
-    $('#dlgFav').onclick = function () {
-      var i = favs.indexOf(it.id);
-      if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); } else { favs.push(it.id); toast('已加入收藏'); }
-      save('qx_favs', favs); this.classList.toggle('active', i < 0); this.textContent = i < 0 ? '♥' : '♡'; render();
-    };
+    bindFav();
     $('#dlg').showModal();
   }
 
@@ -399,7 +447,7 @@
         '<div><span>资源总数</span><b>' + DATA.length + '</b></div>' +
         '<div><span>四端适配</span><b>' + DATA.filter(function (x) { return x.adapt; }).length + '</b></div>' +
       '</div>' +
-      '<div class="detail" style="margin-top:12px">切换目标应用后，仅展示该端已适配的脚本、自动任务与分流规则；配置、订阅与文档类资源仅在 Quantumult X 下展示。</div>' +
+      '<div class="detail" style="margin-top:12px">切换目标应用后，仅展示该端已适配的脚本、自动任务、分流规则与 BoxJS 订阅；配置与文档类资源仅在 Quantumult X 下展示。</div>' +
       '<a class="btn channel-cta" target="_blank" rel="noopener" href="https://t.me/ListenToMao">加入 XiaoMao 频道 · 第一时间获取更新 ↗</a>' +
       '<a class="btn main" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript">QxScript 脚本仓库 ↗</a>' +
       '<a class="btn sub" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript/blob/main/UPDATELOG.md">查看更新日志 ↗</a>' +

@@ -157,9 +157,10 @@ def enrich_item(x):
     """补充操作指引、按脚本配置修正命名与归属（生成前先清掉旧值）。"""
     for k in ('dual', 'guide', 'task', 'adapt'):
         x.pop(k, None)
-    # 四端适配标记：三端均存在对应适配模块才视为支持（含分流规则与补齐脚本）
-    if x.get('id') and all(os.path.exists(os.path.join(REPO, 'adapt', app, x['id'] + '.' + ext))
-                           for app, ext in ADAPT_EXTS.items()):
+    # 四端适配标记：三端均存在对应适配模块，或属于跨端通用 BoxJS 订阅
+    if x.get('id') and (x['id'] in BOXSUBS or all(
+            os.path.exists(os.path.join(REPO, 'adapt', app, x['id'] + '.' + ext))
+            for app, ext in ADAPT_EXTS.items())):
         x['adapt'] = 1
     p = script_path_from_url(x.get('u', ''))
     if not p or not p.endswith('.js'):
@@ -229,6 +230,22 @@ def classify(path):
 
 ADAPT_EXTS = {'surge': 'sgmodule', 'loon': 'plugin', 'stash': 'stoverride'}
 
+# BoxJS 订阅为跨端通用 JSON，四端共用同一地址；配置键由 BoxJS 写入各端持久化存储
+BOXSUBS = {
+    'rewrite_boxJS_XiaoMao': {'name': 'BoxJS 辅助脚本订阅', 'apps': 22, 'settings': 90,
+                              'url': 'https://raw.githubusercontent.com/xiaomaoJT/QxScript/main/rewrite/boxJS/XiaoMao.json'},
+    'rewrite_boxJS_XiaoMaoReverseTools_json': {'name': '逆向工具箱订阅', 'apps': 4, 'settings': 49,
+                              'url': 'https://raw.githubusercontent.com/xiaomaoJT/QxScript/main/rewrite/boxJS/XiaoMaoReverseTools.json'},
+}
+BOXJS_INSTALL = {
+    'surge': ('https://api.boxjs.app/surge-install',
+              'https://raw.githubusercontent.com/chavyleung/scripts/master/box/rewrite/boxjs.rewrite.surge.sgmodule'),
+    'loon':  ('https://api.boxjs.app/loon-install',
+              'https://raw.githubusercontent.com/chavyleung/scripts/master/box/rewrite/boxjs.rewrite.loon.plugin'),
+    'stash': ('https://api.boxjs.app/stash-install',
+              'https://raw.githubusercontent.com/chavyleung/scripts/master/box/rewrite/boxjs.rewrite.stash.stoverride'),
+}
+
 def parse_adapt(app, text):
     """解析三端适配模块，提取端专属元信息供详情页使用。"""
     name = ''
@@ -281,6 +298,7 @@ def parse_adapt(app, text):
             if re.match(r'^\[(Rewrite|URL Rewrite|Header Rewrite)\]', l): in_script, in_mitm, in_rule, in_rewrite = False, False, False, True; continue
             if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm, in_rule, in_rewrite = False, True, False, False; continue
             if l.startswith('['): in_script = in_mitm = in_rule = in_rewrite = False; continue
+            if l.lstrip().startswith('#'): continue
             if in_script and l.strip():
                 is_cron = ('type=cron' in l or bool(re.match(r'^cron\s+', l.strip())))
                 if not is_cron: scripts += 1
@@ -332,7 +350,17 @@ def build_adapt_meta():
                 m['note'] = 'Loon / Surge / Stash 无 Quantumult X 的 geo_location_checker 回调，此适配改为拦截 ip-api.com/json/ 响应并格式化输出出口 IP 信息，需开启 MITM 后主动访问该地址触发。'
             elif ident in ('ali_sign_auto', 'auto_githubMonitor'):
                 m['note'] = '此模块为定时任务，无需 MITM 证书；执行时间可在客户端内按需调整。'
+            elif ident == 'rewrite_boxJS_XiaoMaoAutoTask':
+                m['kind'] = 'bundle'
+                m['note'] = '由 Quantumult X 自动任务订阅重写，收录 34 条本仓库定时任务；不含 8 条事件脚本、6 条第三方脚本与 1 个文本片段。与对应单条定时模块二选一，避免重复运行。'
             meta.setdefault(ident, {})[app] = m
+    for ident, info in BOXSUBS.items():
+        for app, (install, manual) in BOXJS_INSTALL.items():
+            meta.setdefault(ident, {})[app] = {
+                'name': info['name'], 'kind': 'boxsub',
+                'apps': info['apps'], 'settings': info['settings'],
+                'subscribe': info['url'], 'install': install, 'manual': manual,
+            }
     out = 'window.QX_ADAPT = ' + json.dumps(meta, ensure_ascii=False, separators=(',', ':')) + ';\n'
     open(os.path.join(WEB, 'adapt_data.js'), 'w', encoding='utf-8').write(out)
     print('adapt meta:', len(meta), 'ids; by app:',
