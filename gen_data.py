@@ -157,8 +157,9 @@ def enrich_item(x):
     """补充操作指引、按脚本配置修正命名与归属（生成前先清掉旧值）。"""
     for k in ('dual', 'guide', 'task', 'adapt'):
         x.pop(k, None)
-    # 四端适配标记：存在对应的 Surge 转换模块即视为支持四端
-    if x.get('id') and os.path.exists(os.path.join(REPO, 'adapt', 'surge', x['id'] + '.sgmodule')):
+    # 四端适配标记：三端均存在对应适配模块才视为支持（含分流规则与补齐脚本）
+    if x.get('id') and all(os.path.exists(os.path.join(REPO, 'adapt', app, x['id'] + '.' + ext))
+                           for app, ext in ADAPT_EXTS.items()):
         x['adapt'] = 1
     p = script_path_from_url(x.get('u', ''))
     if not p or not p.endswith('.js'):
@@ -234,41 +235,71 @@ def parse_adapt(app, text):
     mitm = []
     crons = []
     scripts = 0
+    rules = []
+    policies = set()
     lines = text.splitlines()
     if app == 'stash':
         m = re.search(r'^name:\s*"?(.*?)"?\s*$', text, re.M)
         if m: name = m.group(1).strip()
+        in_rules = False
         for i, l in enumerate(lines):
             if re.match(r'^\s*mitm:\s*$', l):
                 for sub in lines[i + 1:]:
-                    hm = re.match(r'^\s*-\s*"?([\w.\-*]+)"?\s*$', sub)
+                    hm = re.match(r'^\s*-\s*"?([\w.\-*:]+)"?\s*$', sub)
                     if hm: mitm.append(hm.group(1))
                     elif sub.strip() and not sub.startswith(' '): break
             cm = re.search(r"^\s*cron:\s*'([^']+)'", l)
             if cm: crons.append(cm.group(1))
-        scripts = len(re.findall(r'^\s*-\s*name:\s*"', text, re.M))
+            if re.match(r'^rules:\s*$', l): in_rules = True; continue
+            if in_rules:
+                rm = re.match(r'^\s*-\s*[\'"]?([^,\'"]+),([^,\'"]+),([^,\'"]+)', l)
+                if rm:
+                    rules.append(rm.group(1))
+                    policies.add(rm.group(3).strip().upper())
+                elif l.strip() and not l.startswith(' '):
+                    in_rules = False
+        section = ''
+        for idx, l in enumerate(lines):
+            sm = re.match(r'^([a-z_-]+):\s*$', l)
+            if sm: section = sm.group(1)
+            if section == 'http' and re.match(r'^  script:\s*$', l):
+                for sub in lines[idx + 1:]:
+                    if re.match(r'^    - name:', sub): scripts += 1
+                    elif sub.strip() and not sub.startswith(' '): break
+                break
     else:
         nm = re.search(r'^#!name\s*=\s*(.+)$', text, re.M)
         if nm: name = nm.group(1).strip()
-        in_script = False
-        in_mitm = False
+        in_script = in_mitm = in_rule = False
         for l in lines:
-            if re.match(r'^\[Script\]', l): in_script, in_mitm = True, False; continue
-            if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm = False, True; continue
-            if l.startswith('['): in_script = in_mitm = False; continue
+            if re.match(r'^\[Script\]', l): in_script, in_mitm, in_rule = True, False, False; continue
+            if re.match(r'^\[Rule\]', l): in_script, in_mitm, in_rule = False, False, True; continue
+            if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm, in_rule = False, True, False; continue
+            if l.startswith('['): in_script = in_mitm = in_rule = False; continue
             if in_script and l.strip():
-                scripts += 1
+                is_cron = ('type=cron' in l or bool(re.match(r'^cron\s+', l.strip())))
+                if not is_cron: scripts += 1
                 cm = re.search(r'cronexp="([^"]+)"', l)
                 if cm: crons.append(cm.group(1))
                 else:
                     lm = re.match(r'^cron\s+([0-9*/,\-\\\s]+?)\s+script-path=', l.strip())
                     if lm: crons.append(lm.group(1).strip().replace('\\', ''))
+            if in_rule and l.strip() and not l.lstrip().startswith('#'):
+                parts = [p.strip() for p in l.split(',')]
+                if len(parts) >= 3:
+                    rules.append(parts[0])
+                    policies.add(parts[2].upper())
             if in_mitm:
                 hm = re.match(r'^\s*hostname\s*=\s*(.*)$', l)
                 if hm:
                     mitm = [h.replace('%INSERT%', '').strip() for h in hm.group(1).split(',') if h.replace('%INSERT%', '').strip()]
     crons = [c.replace('\\', '') for c in crons]
-    return {'name': name, 'mitm': mitm, 'cron': crons, 'scripts': scripts}
+    out = {'name': name, 'mitm': mitm, 'cron': crons, 'scripts': scripts}
+    if rules:
+        out['kind'] = 'filter'
+        out['rules'] = len(rules)
+        out['policies'] = sorted(policies)
+    return out
 
 def build_adapt_meta():
     """扫描 adapt/ 下三端模块，生成轻量端专属元数据（不含 QX 指引）。"""

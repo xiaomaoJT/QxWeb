@@ -56,11 +56,10 @@
     if (app === 'qx') return qxImport(it);
     return APPS[app].scheme + encodeURIComponent(adaptURL(it, app));
   }
-  // 非 QX 端：仅展示三端确有适配模块的重写脚本与自动任务
+  // 非 QX 端：仅展示三端确有适配文件的脚本、自动任务与分流规则
   function supported(it, app) {
     if (app === 'qx') return true;
-    return !!it.adapt && (it.y === 'rewrite' || it.y === 'task') &&
-      !!(ADAPT[it.id] && ADAPT[it.id][app]);
+    return !!it.adapt && !!(ADAPT[it.id] && ADAPT[it.id][app]);
   }
   function adaptMeta(it) {
     var app = state.app;
@@ -68,8 +67,11 @@
   }
   function ytypeFor(it) {
     if (state.app === 'qx') return YTYPE[it.y] || '资源';
+    var meta = adaptMeta(it);
+    if (meta && meta.kind === 'filter') return '分流规则';
     if (it.dual) return '脚本 + 任务';
-    return it.y === 'task' ? '定时模块' : '脚本模块';
+    if (meta && meta.cron && meta.cron.length && !(meta.scripts > 0)) return '定时模块';
+    return '脚本模块';
   }
   function isImportable(it) {
     return state.app === 'qx' ? (it.y === 'rewrite' || it.y === 'task') : supported(it, state.app);
@@ -89,7 +91,7 @@
       warn.hidden = qxOnly;
       if (!warn.hidden) {
         var n = DATA.filter(function (x) { return supported(x, state.app); }).length;
-        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本 / 自动任务。' +
+        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本 / 自动任务 / 分流规则。' +
           esc(APPS[state.app].name) + ' 适配文件由 Quantumult X 脚本转换生成，可能存在适配问题；如遇导入或运行异常，请通过 ' +
           '<a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。';
       }
@@ -98,11 +100,26 @@
   }
   function updateStats(animate) {
     var list = DATA.filter(function (x) { return supported(x, state.app); });
-    var nums = [list.length, list.filter(function (x) { return x.y === 'rewrite'; }).length,
-      list.filter(function (x) { return x.y === 'task'; }).length, state.app === 'qx' ? 7 : 2];
+    var isQX = state.app === 'qx';
+    var scripts = list.filter(function (x) {
+      if (isQX) return x.y === 'rewrite';
+      var m = adaptMeta(x);
+      return !(m && m.kind === 'filter') && !(m && m.cron && m.cron.length);
+    }).length;
+    var tasks = list.filter(function (x) {
+      if (isQX) return x.y === 'task';
+      var m = adaptMeta(x);
+      return !!(m && m.kind !== 'filter' && m.cron && m.cron.length);
+    }).length;
+    var nums = [list.length, scripts, tasks, isQX ? 7 : 3];
     ['statTotal', 'statRewrite', 'statTask', 'statCat'].forEach(function (id, i) {
       if (animate) countUp($('#' + id), nums[i]);
       else $('#' + id).textContent = nums[i];
+    });
+    var labels = ['资源总数', isQX ? '重写脚本' : '脚本模块', isQX ? '定时任务' : '定时模块', '资源大类'];
+    ['statTotal', 'statRewrite', 'statTask', 'statCat'].forEach(function (id, i) {
+      var el = $('#' + id);
+      if (el && el.nextElementSibling) el.nextElementSibling.textContent = labels[i];
     });
   }
 
@@ -247,6 +264,21 @@
       return '<div class="g-step"><span class="g-num">' + (i + 1) + '</span><span class="g-step-tx">' + inlineLinks(s) + '</span></div>';
     }).join('') + '</div>';
   }
+  function filterGuideHTML(app, meta) {
+    var a = APPS[app];
+    var pol = meta.policies && meta.policies.length
+      ? '涉及策略：' + meta.policies.join(' / ') + '；若与当前配置中的策略组名称不一致，请在客户端内替换'
+      : '规则已按当前客户端语法转换';
+    var steps = [
+      '点击「一键导入到 ' + a.name + '」，按提示确认安装' + a.module + '；若未自动唤起，可复制下方模块地址，在 ' + a.path + ' 中手动导入',
+      '启用后 ' + meta.rules + ' 条规则将插入当前配置的规则列表顶部并优先匹配，分流规则无需 MITM 证书',
+      pol,
+      '如遇导入或运行异常，请通过意见反馈提交'
+    ];
+    return '<div class="guide">' + steps.map(function (s, i) {
+      return '<div class="g-step"><span class="g-num">' + (i + 1) + '</span><span class="g-step-tx">' + inlineLinks(s) + '</span></div>';
+    }).join('') + '</div>';
+  }
   function appCronLines(app, crons) {
     return crons.map(function (c) {
       if (app === 'surge') return 'cronexp="' + c + '"';
@@ -293,18 +325,24 @@
       });
     } else {
       var a = APPS[app], modURL = adaptURL(it, app);
-      var cronCfg = meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
+      var isFilter = !!(meta && meta.kind === 'filter');
+      var cronCfg = !isFilter && meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
+      var desc = isFilter
+        ? esc(meta.name) + ' · ' + esc(a.name) + ' 分流规则，共 ' + meta.rules + ' 条（策略：' +
+          esc((meta.policies || []).join(' / ')) + '），已按当前客户端规则语法转换。'
+        : esc(meta && meta.name ? meta.name : (it.t || it.n)) + ' · ' + esc(a.name) + ' ' + esc(a.module) +
+          '，已按当前客户端格式转换，' + (meta && meta.scripts ? '包含 ' + meta.scripts + ' 项脚本配置' : '包含脚本配置') + '。';
       body.innerHTML = grid +
-        '<div class="detail">' + esc(meta && meta.name ? meta.name : (it.t || it.n)) +
-        ' · ' + esc(a.name) + ' ' + esc(a.module) + '，已按当前客户端格式转换，' +
-        (meta && meta.scripts ? '包含 ' + meta.scripts + ' 项脚本配置' : '包含脚本配置') + '。</div>' +
+        '<div class="detail">' + desc + '</div>' +
         warn +
-        '<h3 class="sec-h">操作指引</h3>' + appGuideHTML(app, meta) +
+        '<h3 class="sec-h">操作指引</h3>' + (isFilter ? filterGuideHTML(app, meta) : appGuideHTML(app, meta)) +
         '<h3 class="sec-h">适配模块地址</h3><pre>' + esc(modURL) + '</pre>' +
         '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 ' + esc(a.name) + '</a>' +
         (cronCfg ? '<h3 class="sec-h">定时任务（已转换）</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(cronCfg) + '</pre></div><div class="g-hint">已写入适配模块，无需另行添加定时任务。</div>' : '') +
         '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(modURL) + '">在浏览器中查看适配模块源码 ↗</a>' +
-        '<div class="note">请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。</div>';
+        '<div class="note">' + (isFilter
+          ? '导入后请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '，规则将置顶生效；如遇异常请通过意见反馈提交。'
+          : '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。') + '</div>';
     }
     $('#dlgFav').onclick = function () {
       var i = favs.indexOf(it.id);
@@ -346,7 +384,7 @@
         '<div><span>资源总数</span><b>' + DATA.length + '</b></div>' +
         '<div><span>四端适配</span><b>' + DATA.filter(function (x) { return x.adapt; }).length + '</b></div>' +
       '</div>' +
-      '<div class="detail" style="margin-top:12px">切换目标应用后，仅展示该端已适配的脚本与自动任务；分流、配置、订阅与文档类资源仅在 Quantumult X 下展示。</div>' +
+      '<div class="detail" style="margin-top:12px">切换目标应用后，仅展示该端已适配的脚本、自动任务与分流规则；配置、订阅与文档类资源仅在 Quantumult X 下展示。</div>' +
       '<a class="btn channel-cta" target="_blank" rel="noopener" href="https://t.me/ListenToMao">加入 XiaoMao 频道 · 第一时间获取更新 ↗</a>' +
       '<a class="btn main" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript">QxScript 脚本仓库 ↗</a>' +
       '<a class="btn sub" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript/blob/main/UPDATELOG.md">查看更新日志 ↗</a>' +
