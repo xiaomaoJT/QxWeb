@@ -226,6 +226,70 @@ def classify(path):
         return ('doc', 'doc', True)
     return None
 
+ADAPT_EXTS = {'surge': 'sgmodule', 'loon': 'plugin', 'stash': 'stoverride'}
+
+def parse_adapt(app, text):
+    """解析三端适配模块，提取端专属元信息供详情页使用。"""
+    name = ''
+    mitm = []
+    crons = []
+    scripts = 0
+    lines = text.splitlines()
+    if app == 'stash':
+        m = re.search(r'^name:\s*"?(.*?)"?\s*$', text, re.M)
+        if m: name = m.group(1).strip()
+        for i, l in enumerate(lines):
+            if re.match(r'^\s*mitm:\s*$', l):
+                for sub in lines[i + 1:]:
+                    hm = re.match(r'^\s*-\s*"?([\w.\-*]+)"?\s*$', sub)
+                    if hm: mitm.append(hm.group(1))
+                    elif sub.strip() and not sub.startswith(' '): break
+            cm = re.search(r"^\s*cron:\s*'([^']+)'", l)
+            if cm: crons.append(cm.group(1))
+        scripts = len(re.findall(r'^\s*-\s*name:\s*"', text, re.M))
+    else:
+        nm = re.search(r'^#!name\s*=\s*(.+)$', text, re.M)
+        if nm: name = nm.group(1).strip()
+        in_script = False
+        in_mitm = False
+        for l in lines:
+            if re.match(r'^\[Script\]', l): in_script, in_mitm = True, False; continue
+            if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm = False, True; continue
+            if l.startswith('['): in_script = in_mitm = False; continue
+            if in_script and l.strip():
+                scripts += 1
+                cm = re.search(r'cronexp="([^"]+)"', l)
+                if cm: crons.append(cm.group(1))
+                else:
+                    lm = re.match(r'^cron\s+([0-9*/,\-\\\s]+?)\s+script-path=', l.strip())
+                    if lm: crons.append(lm.group(1).strip().replace('\\', ''))
+            if in_mitm:
+                hm = re.match(r'^\s*hostname\s*=\s*(.*)$', l)
+                if hm:
+                    mitm = [h.replace('%INSERT%', '').strip() for h in hm.group(1).split(',') if h.replace('%INSERT%', '').strip()]
+    crons = [c.replace('\\', '') for c in crons]
+    return {'name': name, 'mitm': mitm, 'cron': crons, 'scripts': scripts}
+
+def build_adapt_meta():
+    """扫描 adapt/ 下三端模块，生成轻量端专属元数据（不含 QX 指引）。"""
+    root = os.path.join(REPO, 'adapt')
+    meta = {}
+    for app, ext in ADAPT_EXTS.items():
+        d = os.path.join(root, app)
+        if not os.path.isdir(d): continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith('.' + ext): continue
+            ident = fn[:-(len(ext) + 1)]
+            try:
+                txt = open(os.path.join(d, fn), encoding='utf-8').read()
+            except (UnicodeDecodeError, OSError):
+                continue
+            meta.setdefault(ident, {})[app] = parse_adapt(app, txt)
+    out = 'window.QX_ADAPT = ' + json.dumps(meta, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    open(os.path.join(WEB, 'adapt_data.js'), 'w', encoding='utf-8').write(out)
+    print('adapt meta:', len(meta), 'ids; by app:',
+          {app: sum(1 for v in meta.values() if app in v) for app in ADAPT_EXTS})
+
 def main():
     existing, covered = load_existing()
     # 已有文档条目：raw 地址改为 GitHub blob 页面，Markdown 才能渲染查看
@@ -280,6 +344,7 @@ def main():
     print('existing:', len(existing), 'added:', len(added), 'total:', len(data))
     print('added by y:', Counter(x['y'] for x in added))
     print('added by c:', Counter(x['c'] for x in added))
+    build_adapt_meta()
 
 if __name__ == '__main__':
     main()

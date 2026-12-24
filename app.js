@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var DATA = window.QX_DATA || [];
+  var ADAPT = window.QX_ADAPT || {};
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
@@ -24,10 +25,10 @@
   };
   var SUBCATS = { all:'全部脚本', clean:'去广告', vip:'会员解锁', sign:'签到打卡', other:'其他脚本' };
   var APPS = {
-    qx:    { name:'Quantumult X', ext:'',          scheme:'' },
-    loon:  { name:'Loon',         ext:'plugin',     scheme:'loon://import?plugin=' },
-    surge: { name:'Surge',        ext:'sgmodule',   scheme:'surge:///install-module?url=' },
-    stash: { name:'Stash',        ext:'stoverride', scheme:'stash://install-override?url=' }
+    qx:    { name:'Quantumult X', ext:'',          scheme:'',                              module:'',     path:'' },
+    loon:  { name:'Loon',         ext:'plugin',     scheme:'loon://import?plugin=',        module:'插件', path:'Loon > 设置 > 插件' },
+    surge: { name:'Surge',        ext:'sgmodule',   scheme:'surge:///install-module?url=', module:'模块', path:'Surge > 模块' },
+    stash: { name:'Stash',        ext:'stoverride', scheme:'stash://install-override?url=',module:'覆写', path:'Stash > 覆写' }
   };
   var ADAPT_BASE = 'https://raw.githubusercontent.com/xiaomaoJT/QxScript/main/adapt/';
   var FEEDBACK_URL = 'https://docs.google.com/spreadsheets/d/18VmtvHjlbksm3DVZIAJeYAHnj-AnRkK4lLBmTWjTVi8/edit?usp=drive_web&ouid=101726024879927741843';
@@ -55,26 +56,54 @@
     if (app === 'qx') return qxImport(it);
     return APPS[app].scheme + encodeURIComponent(adaptURL(it, app));
   }
+  // 非 QX 端：仅展示三端确有适配模块的重写脚本与自动任务
+  function supported(it, app) {
+    if (app === 'qx') return true;
+    return !!it.adapt && (it.y === 'rewrite' || it.y === 'task') &&
+      !!(ADAPT[it.id] && ADAPT[it.id][app]);
+  }
+  function adaptMeta(it) {
+    var app = state.app;
+    return app === 'qx' ? null : ((ADAPT[it.id] && ADAPT[it.id][app]) || null);
+  }
+  function ytypeFor(it) {
+    if (state.app === 'qx') return YTYPE[it.y] || '资源';
+    if (it.dual) return '脚本 + 任务';
+    return it.y === 'task' ? '定时模块' : '脚本模块';
+  }
   function isImportable(it) {
-    return state.app === 'qx' ? (it.y === 'rewrite' || it.y === 'task') : !!it.adapt;
+    return state.app === 'qx' ? (it.y === 'rewrite' || it.y === 'task') : supported(it, state.app);
   }
   function actionLabel(it) { return isImportable(it) ? '一键导入' : '复制远程地址'; }
   function syncApp() {
     $$('#appRow button').forEach(function (b) { b.classList.toggle('sel', b.dataset.app === state.app); });
+    var qxOnly = state.app === 'qx';
+    $$('#groups [data-qx-only]').forEach(function (b) { b.hidden = !qxOnly; });
+    if (!qxOnly && $$('#groups button[data-group]').some(function (b) {
+      return !b.hidden && b.dataset.group === state.group;
+    }) === false) {
+      state.group = 'all'; state.cat = 'all'; state.shown = state.per; syncOpts();
+    }
     var warn = $('#adaptWarn');
     if (warn) {
-      warn.hidden = state.app === 'qx';
+      warn.hidden = qxOnly;
       if (!warn.hidden) {
-        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：' + esc(APPS[state.app].name) +
-          ' 适配文件由 Quantumult X 脚本转换生成，可能存在适配问题；如遇导入或运行异常，请通过 ' +
+        var n = DATA.filter(function (x) { return supported(x, state.app); }).length;
+        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本 / 自动任务。' +
+          esc(APPS[state.app].name) + ' 适配文件由 Quantumult X 脚本转换生成，可能存在适配问题；如遇导入或运行异常，请通过 ' +
           '<a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。';
       }
     }
+    updateStats();
   }
-  function cronForApp(expr, app) {
-    var f = String(expr).trim().split(/\s+/).map(function (x) { return x === '?' ? '*' : x; });
-    if (app === 'loon' && f.length === 6 && f[0] === '0') f = f.slice(1);
-    return f.join(' ');
+  function updateStats(animate) {
+    var list = DATA.filter(function (x) { return supported(x, state.app); });
+    var nums = [list.length, list.filter(function (x) { return x.y === 'rewrite'; }).length,
+      list.filter(function (x) { return x.y === 'task'; }).length, state.app === 'qx' ? 7 : 2];
+    ['statTotal', 'statRewrite', 'statTask', 'statCat'].forEach(function (id, i) {
+      if (animate) countUp($('#' + id), nums[i]);
+      else $('#' + id).textContent = nums[i];
+    });
   }
 
   // 主题：深色（默认）/ 浅色
@@ -96,6 +125,7 @@
     var q = state.q.trim().toLowerCase();
     var g = GROUPS[state.group] || GROUPS.all;
     var out = DATA.filter(function (it) {
+      if (!supported(it, state.app)) return false;
       if (g.ys && g.ys.indexOf(it.y) < 0) return false;
       if (state.group === 'fav' && favs.indexOf(it.id) < 0) return false;
       if (state.group === 'script' && state.cat !== 'all') {
@@ -116,16 +146,19 @@
   function cardHTML(it) {
     var fav = favs.indexOf(it.id) >= 0;
     var ic = ICON[it.c] || ICON.other, col = COLOR[it.c] || COLOR.other, tc = TAGCOLOR[it.c] || TAGCOLOR.other;
-    var ytype = YTYPE[it.y] || '资源';
+    var ytype = ytypeFor(it);
+    var adaptTag = state.app === 'qx'
+      ? (it.adapt ? '<span class="tag tag-adapt">四端适配</span>' : '')
+      : '<span class="tag tag-adapt">' + esc(APPS[state.app].name) + ' 适配</span>';
     return '<article class="reveal" data-id="' + esc(it.id) + '">' +
       (fav ? '<span class="favmark">♥</span>' : '') +
       '<div class="flex">' +
         '<div class="tile" style="background:' + col + '">' + ic + '</div>' +
         '<div class="title"><span class="t">' + esc(it.t || it.n) + '</span>' +
         '<span class="id">' + esc(it.n) + '</span>' +
-        '<div class="data"><span class="tag" style="background:' + tc + '">' + (CAT[it.c] || it.c) + '</span>' + (it.dual ? '<span class="tag tag-dual">脚本 + 任务</span>' : '') + (it.adapt ? '<span class="tag tag-adapt">四端适配</span>' : '') + '<span class="dot"></span><span>' + ytype + '</span>' + (it.d ? '<span class="dot"></span><span>' + fmtDate(it.d) + '</span>' : '') + '</div></div>' +
+        '<div class="data"><span class="tag" style="background:' + tc + '">' + (state.app !== 'qx' && it.c === 'tool' ? '其他脚本' : (CAT[it.c] || it.c)) + '</span>' + (it.dual ? '<span class="tag tag-dual">脚本 + 任务</span>' : '') + adaptTag + '<span class="dot"></span><span>' + ytype + '</span>' + (it.d ? '<span class="dot"></span><span>' + fmtDate(it.d) + '</span>' : '') + '</div></div>' +
       '</div>' +
-      '<p class="desc">' + esc(it.t && it.t !== it.n ? it.t : ytype + '，支持一键导入或复制远程地址。') + '</p>' +
+      '<p class="desc">' + esc(it.t && it.t !== it.n ? it.t : ytype + '，支持一键导入或复制' + (state.app === 'qx' ? '远程地址' : '模块地址') + '。') + '</p>' +
       '<div class="card-actions">' +
         '<button class="get" data-act="get"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span>' + actionLabel(it) + '</span></button>' +
         '<button class="act-btn" data-act="detail" title="查看详情" aria-label="查看详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>查看</span></button>' +
@@ -199,6 +232,29 @@
     return out.join('');
   }
 
+  // 非 QX 端专属操作指引（不含 QX 风车 / [mitm] / [rewrite_local] 等术语）
+  function appGuideHTML(app, meta) {
+    var a = APPS[app];
+    var hasCron = meta && meta.cron && meta.cron.length;
+    var doms = meta && meta.mitm && meta.mitm.length;
+    var steps = [
+      '点击「一键导入到 ' + a.name + '」，按提示确认安装' + a.module + '；若未自动唤起，可复制下方模块地址，在 ' + a.path + ' 中手动导入',
+      '开启 MITM 并信任证书' + (doms ? '，确认以下域名已加入 MITM 域名列表：' + meta.mitm.join('、') : ''),
+      a.module + '已包含由 Quantumult X 脚本转换的脚本与' + (hasCron ? '定时任务' : '所需规则') + '配置，导入后按需启用',
+      '如遇导入或运行异常，请通过意见反馈提交'
+    ];
+    return '<div class="guide">' + steps.map(function (s, i) {
+      return '<div class="g-step"><span class="g-num">' + (i + 1) + '</span><span class="g-step-tx">' + inlineLinks(s) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function appCronLines(app, crons) {
+    return crons.map(function (c) {
+      if (app === 'surge') return 'cronexp="' + c + '"';
+      if (app === 'loon') return 'cron ' + c;
+      return "cron: '" + c + "'";
+    }).join('\n');
+  }
+
   function openDetail(it) {
     var fav = favs.indexOf(it.id) >= 0;
     var app = state.app, isQX = app === 'qx';
@@ -206,40 +262,50 @@
     $('#dlgFav').classList.toggle('active', fav);
     $('#dlgFav').textContent = fav ? '♥' : '♡';
     var body = $('#dlgBody');
+    var meta = adaptMeta(it);
     var taskCfg = it.task || '';
-    if (taskCfg && !isQX) {
-      taskCfg = taskCfg.split('\n').map(function (line) {
-        var m = line.trim().match(/^((?:\S+\s+){5,6})(https?:\/\S+)/);
-        return m ? cronForApp(m[1], app) + ' ' + m[2] : line;
-      }).join('\n');
-    }
-    body.innerHTML =
+    var grid =
       '<div class="meta-grid">' +
         '<div><span>标识</span><b>' + esc(it.id) + '</b></div>' +
         '<div><span>类型</span><b>' + (it.dual ? '脚本 + 任务' : (YTYPE[it.y] || '资源')) + '</b></div>' +
         '<div><span>分类</span><b>' + (CAT[it.c] || it.c) + '</b></div>' +
         '<div><span>更新</span><b>' + fmtDate(it.d) + '</b></div>' +
-      '</div>' +
-      '<div class="detail">' + esc(it.t && it.t !== it.n ? it.t : '该脚本来自 XiaoMao脚本库 · QxScript 仓库。') + '</div>' +
-      (!isQX ? '<div class="adapt-warn"><span class="aw-ico" aria-hidden="true">!</span><span><b>转换适配</b>：当前 ' + esc(APPS[app].name) +
-        ' 配置由 Quantumult X 脚本转换生成，可能存在适配问题；如遇异常请通过 <a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。</span></div>' : '') +
-      (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide, it.task) + '</div>' : '') +
-      '<h3 class="sec-h">脚本远程地址</h3><pre>' + esc(it.u) + '</pre>' +
-      (isImportable(it)
-        ? '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 ' + esc(APPS[app].name) + '</a>'
-        : '<a class="btn sub" href="#" id="dCopy">复制远程地址</a>') +
-      (taskCfg ? '<h3 class="sec-h">' + (isQX ? '定时任务配置' : '定时任务配置（已转换）') + '</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(taskCfg) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button></div>' : '') +
-      '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(it.u) + '">' + (it.y === 'doc' ? '在 GitHub 中查看文档 ↗' : '在浏览器中查看源码 ↗') + '</a>' +
-      '<div class="note">' + (isQX
-        ? '导入后请确认已开启「资源解析器」；解锁类脚本请勿共存，使用后及时关闭。'
-        : '请确认已开启 MITM 并信任证书；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。') + '</div>';
-    var cp = $('#dCopy');
-    if (cp) cp.onclick = function (e) { e.preventDefault(); copy(it.u); };
-    var tcp = $('#dTaskCopy');
-    if (tcp) tcp.onclick = function () { copy(taskCfg); };
-    $$('.g-copy', body).forEach(function (b) {
-      b.onclick = function () { copy(b.getAttribute('data-copy')); };
-    });
+      '</div>';
+    var warn = '<div class="adapt-warn"><span class="aw-ico" aria-hidden="true">!</span><span><b>转换适配</b>：当前 ' + esc(APPS[app].name) +
+      ' 配置由 Quantumult X 脚本转换生成，可能存在适配问题；如遇异常请通过 <a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。</span></div>';
+    if (isQX) {
+      body.innerHTML = grid +
+        '<div class="detail">' + esc(it.t && it.t !== it.n ? it.t : '该脚本来自 XiaoMao脚本库 · QxScript 仓库。') + '</div>' +
+        (it.guide ? '<h3 class="sec-h">操作指引</h3><div class="guide">' + guideHTML(it.guide, it.task) + '</div>' : '') +
+        '<h3 class="sec-h">脚本远程地址</h3><pre>' + esc(it.u) + '</pre>' +
+        (isImportable(it)
+          ? '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 ' + esc(APPS[app].name) + '</a>'
+          : '<a class="btn sub" href="#" id="dCopy">复制远程地址</a>') +
+        (taskCfg ? '<h3 class="sec-h">定时任务配置</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(taskCfg) + '</pre><button class="btn sub" id="dTaskCopy">复制定时任务配置</button></div>' : '') +
+        '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(it.u) + '">' + (it.y === 'doc' ? '在 GitHub 中查看文档 ↗' : '在浏览器中查看源码 ↗') + '</a>' +
+        '<div class="note">导入后请确认已开启「资源解析器」；解锁类脚本请勿共存，使用后及时关闭。</div>';
+      var cp = $('#dCopy');
+      if (cp) cp.onclick = function (e) { e.preventDefault(); copy(it.u); };
+      var tcp = $('#dTaskCopy');
+      if (tcp) tcp.onclick = function () { copy(taskCfg); };
+      $$('.g-copy', body).forEach(function (b) {
+        b.onclick = function () { copy(b.getAttribute('data-copy')); };
+      });
+    } else {
+      var a = APPS[app], modURL = adaptURL(it, app);
+      var cronCfg = meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
+      body.innerHTML = grid +
+        '<div class="detail">' + esc(meta && meta.name ? meta.name : (it.t || it.n)) +
+        ' · ' + esc(a.name) + ' ' + esc(a.module) + '，已按当前客户端格式转换，' +
+        (meta && meta.scripts ? '包含 ' + meta.scripts + ' 项脚本配置' : '包含脚本配置') + '。</div>' +
+        warn +
+        '<h3 class="sec-h">操作指引</h3>' + appGuideHTML(app, meta) +
+        '<h3 class="sec-h">适配模块地址</h3><pre>' + esc(modURL) + '</pre>' +
+        '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 ' + esc(a.name) + '</a>' +
+        (cronCfg ? '<h3 class="sec-h">定时任务（已转换）</h3><div class="task-cfg"><pre class="task-cfg-pre">' + esc(cronCfg) + '</pre></div><div class="g-hint">已写入适配模块，无需另行添加定时任务。</div>' : '') +
+        '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(modURL) + '">在浏览器中查看适配模块源码 ↗</a>' +
+        '<div class="note">请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。</div>';
+    }
     $('#dlgFav').onclick = function () {
       var i = favs.indexOf(it.id);
       if (i >= 0) { favs.splice(i, 1); toast('已取消收藏'); } else { favs.push(it.id); toast('已加入收藏'); }
@@ -280,6 +346,7 @@
         '<div><span>资源总数</span><b>' + DATA.length + '</b></div>' +
         '<div><span>四端适配</span><b>' + DATA.filter(function (x) { return x.adapt; }).length + '</b></div>' +
       '</div>' +
+      '<div class="detail" style="margin-top:12px">切换目标应用后，仅展示该端已适配的脚本与自动任务；分流、配置、订阅与文档类资源仅在 Quantumult X 下展示。</div>' +
       '<a class="btn channel-cta" target="_blank" rel="noopener" href="https://t.me/ListenToMao">加入 XiaoMao 频道 · 第一时间获取更新 ↗</a>' +
       '<a class="btn main" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript">QxScript 脚本仓库 ↗</a>' +
       '<a class="btn sub" target="_blank" rel="noopener" href="https://github.com/xiaomaoJT/QxScript/blob/main/UPDATELOG.md">查看更新日志 ↗</a>' +
@@ -308,15 +375,6 @@
     }
     requestAnimationFrame(frame);
   }
-  function fillStats() {
-    var rewrite = DATA.filter(function (x) { return x.y === 'rewrite'; }).length;
-    var task = DATA.filter(function (x) { return x.y === 'task'; }).length;
-    countUp($('#statTotal'), DATA.length);
-    countUp($('#statRewrite'), rewrite);
-    countUp($('#statTask'), task);
-    countUp($('#statCat'), 7);
-  }
-
   function bind() {
     var q = $('#q');
     q.addEventListener('input', function () { state.q = q.value; state.shown = state.per; $('#clearQ').classList.toggle('show', !!q.value); render(); });
@@ -335,7 +393,8 @@
       var b = e.target.closest('button[data-app]'); if (!b || !APPS[b.dataset.app]) return;
       state.app = b.dataset.app; state.shown = state.per;
       save('qx_app', state.app); syncApp(); render();
-      toast('已切换至 ' + APPS[state.app].name);
+      var n = DATA.filter(function (x) { return supported(x, state.app); }).length;
+      toast('已切换至 ' + APPS[state.app].name + ' · ' + n + ' 条适配资源');
     });
     $('#sortBtn').onclick = function () {
       state.sort = state.sort === 'date' ? 'name' : 'date';
@@ -360,7 +419,7 @@
             setTimeout(function () { window.location.href = link; }, 350);
           } else {
             copy(link, true);
-            toast('导入链接已复制，请在 ' + apName + ' 中粘贴引用');
+            toast('导入链接已复制，请在 ' + apName + ' 中粘贴导入');
           }
         } else {
           copy(link);
@@ -395,5 +454,5 @@
 
   // 导航图标
   $('#aboutBtn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.4"/></svg>';
-  applyTheme(); fillStats(); syncOpts(); syncApp(); render(); bind();
+  applyTheme(); syncOpts(); syncApp(); updateStats(true); render(); bind();
 })();

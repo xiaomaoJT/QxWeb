@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-title" content="XM脚本库">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="assets/logo.gif">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -92,11 +93,11 @@
         <button data-group="all" class="sel">全部资源</button>
         <button data-group="script">脚本类</button>
         <button data-group="task">自动任务</button>
-        <button data-group="filter">分流类</button>
-        <button data-group="config">配置类</button>
-        <button data-group="sub">订阅类</button>
-        <button data-group="doc">文档类</button>
-        <button data-group="tool">工具类</button>
+        <button data-group="filter" data-qx-only>分流类</button>
+        <button data-group="config" data-qx-only>配置类</button>
+        <button data-group="sub" data-qx-only>订阅类</button>
+        <button data-group="doc" data-qx-only>文档类</button>
+        <button data-group="tool" data-qx-only>工具类</button>
         <button data-group="fav" title="我的收藏">♥ 收藏</button>
       </div>
       <div class="opts subcats" id="subcats" hidden>
@@ -159,6 +160,7 @@
 </dialog>
 
 <script src="data.js"></script>
+<script src="adapt_data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
