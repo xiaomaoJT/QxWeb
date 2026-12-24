@@ -155,8 +155,11 @@ def has_rewrite_cfg(full, guide):
 
 def enrich_item(x):
     """补充操作指引、按脚本配置修正命名与归属（生成前先清掉旧值）。"""
-    for k in ('dual', 'guide', 'task'):
+    for k in ('dual', 'guide', 'task', 'adapt'):
         x.pop(k, None)
+    # 四端适配标记：存在对应的 Surge 转换模块即视为支持四端
+    if x.get('id') and os.path.exists(os.path.join(REPO, 'adapt', 'surge', x['id'] + '.sgmodule')):
+        x['adapt'] = 1
     p = script_path_from_url(x.get('u', ''))
     if not p or not p.endswith('.js'):
         return

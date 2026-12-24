@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>XiaoMao脚本库 · XM脚本库</title>
-<meta name="description" content="XiaoMao脚本库（XM脚本库）—— Quantumult X 全资源库：重写脚本、定时任务、分流规则、完整配置、BoxJS 订阅与文档教程。提供检索、分类与一键导入。">
+<meta name="description" content="XiaoMao脚本库（XM脚本库）—— 面向 Quantumult X、Loon、Surge、Stash 的脚本资源索引，提供检索、分类、详情指引与一键导入。">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-title" content="XM脚本库">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,7 +36,7 @@
     <div class="hero-head">
       <span class="hero-badge"><i></i> XIAOMAO · SCRIPT LIBRARY</span>
       <h1><span class="h1-main">把复杂交给规则</span><span class="h1-sub grad">把简单留给你</span></h1>
-      <p class="hero-sub">重写 · 解锁 · 签到 · 任务，支持检索、分类与一键导入。</p>
+      <p class="hero-sub">重写 · 解锁 · 签到 · 任务，适配 Quantumult X / Loon / Surge / Stash。</p>
       <div class="hero-actions">
         <a class="hero-chan" href="https://t.me/ListenToMao" target="_blank" rel="noopener">加入 XiaoMao 频道 ↗</a>
         <a class="hero-repo" href="https://github.com/xiaomaoJT/QxScript" target="_blank" rel="noopener">脚本仓库 ↗</a>
@@ -79,6 +79,15 @@
       <button id="clearQ" class="clear" title="清空" aria-label="清空">×</button>
     </div>
     <div class="filter-groups">
+      <div class="app-row" id="appRow" role="group" aria-label="目标应用">
+        <span class="app-row-label">目标应用</span>
+        <div class="app-opts">
+          <button data-app="qx" class="sel">Quantumult X</button>
+          <button data-app="loon">Loon</button>
+          <button data-app="surge">Surge</button>
+          <button data-app="stash">Stash</button>
+        </div>
+      </div>
       <div class="opts" id="groups">
         <button data-group="all" class="sel">全部资源</button>
         <button data-group="script">脚本类</button>
@@ -100,6 +109,11 @@
       </div>
     </div>
   </section>
+
+  <div id="adaptWarn" class="adapt-warn" hidden>
+    <span class="aw-ico" aria-hidden="true">!</span>
+    <span id="adaptWarnText"></span>
+  </div>
 
   <div class="row">
     <div><b id="countTitle">全部脚本</b><small id="countNum"></small></div>
