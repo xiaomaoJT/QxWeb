@@ -199,7 +199,7 @@ def classify(path):
     """返回 (type_y, category_c, 是否收录)。"""
     p = path
     # 明确排除
-    if '/source/' in p or '/backup/' in p or '/icon/' in p or '/demo/' in p:
+    if p.startswith('adapt/') or '/source/' in p or '/backup/' in p or '/icon/' in p or '/demo/' in p:
         return None
     if p.endswith(('.png', '.jpg', '.jpeg', '.gif', '.DS_Store', '.gitignore')) or '配置图解' in p:
         return None
@@ -237,6 +237,7 @@ def parse_adapt(app, text):
     scripts = 0
     rules = []
     policies = set()
+    rewrites = 0
     lines = text.splitlines()
     if app == 'stash':
         m = re.search(r'^name:\s*"?(.*?)"?\s*$', text, re.M)
@@ -266,16 +267,20 @@ def parse_adapt(app, text):
                 for sub in lines[idx + 1:]:
                     if re.match(r'^    - name:', sub): scripts += 1
                     elif sub.strip() and not sub.startswith(' '): break
-                break
+            if section == 'http' and re.match(r'^  url-rewrite:\s*$', l):
+                for sub in lines[idx + 1:]:
+                    if re.match(r"^    -\s+'\S", sub): rewrites += 1
+                    elif sub.strip() and not sub.startswith(' '): break
     else:
         nm = re.search(r'^#!name\s*=\s*(.+)$', text, re.M)
         if nm: name = nm.group(1).strip()
-        in_script = in_mitm = in_rule = False
+        in_script = in_mitm = in_rule = in_rewrite = False
         for l in lines:
-            if re.match(r'^\[Script\]', l): in_script, in_mitm, in_rule = True, False, False; continue
-            if re.match(r'^\[Rule\]', l): in_script, in_mitm, in_rule = False, False, True; continue
-            if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm, in_rule = False, True, False; continue
-            if l.startswith('['): in_script = in_mitm = in_rule = False; continue
+            if re.match(r'^\[Script\]', l): in_script, in_mitm, in_rule, in_rewrite = True, False, False, False; continue
+            if re.match(r'^\[Rule\]', l): in_script, in_mitm, in_rule, in_rewrite = False, False, True, False; continue
+            if re.match(r'^\[(Rewrite|URL Rewrite|Header Rewrite)\]', l): in_script, in_mitm, in_rule, in_rewrite = False, False, False, True; continue
+            if re.match(r'^\[(MITM|Mitm)\]', l): in_script, in_mitm, in_rule, in_rewrite = False, True, False, False; continue
+            if l.startswith('['): in_script = in_mitm = in_rule = in_rewrite = False; continue
             if in_script and l.strip():
                 is_cron = ('type=cron' in l or bool(re.match(r'^cron\s+', l.strip())))
                 if not is_cron: scripts += 1
@@ -284,6 +289,8 @@ def parse_adapt(app, text):
                 else:
                     lm = re.match(r'^cron\s+([0-9*/,\-\\\s]+?)\s+script-path=', l.strip())
                     if lm: crons.append(lm.group(1).strip().replace('\\', ''))
+            if in_rewrite and l.strip() and not l.lstrip().startswith('#'):
+                rewrites += 1
             if in_rule and l.strip() and not l.lstrip().startswith('#'):
                 parts = [p.strip() for p in l.split(',')]
                 if len(parts) >= 3:
@@ -299,6 +306,9 @@ def parse_adapt(app, text):
         out['kind'] = 'filter'
         out['rules'] = len(rules)
         out['policies'] = sorted(policies)
+    elif rewrites:
+        out['kind'] = 'rewrite'
+        out['rewrites'] = rewrites
     return out
 
 def build_adapt_meta():
@@ -315,7 +325,14 @@ def build_adapt_meta():
                 txt = open(os.path.join(d, fn), encoding='utf-8').read()
             except (UnicodeDecodeError, OSError):
                 continue
-            meta.setdefault(ident, {})[app] = parse_adapt(app, txt)
+            m = parse_adapt(app, txt)
+            if ident == 'XiaoMaoNewBing':
+                m['note'] = '需将 bing.com 分流至非国内节点，并通过 MITM 访问 www.bing.com/new 生效。'
+            elif ident == 'XiaoMaoIP':
+                m['note'] = 'Loon / Surge / Stash 无 Quantumult X 的 geo_location_checker 回调，此适配改为拦截 ip-api.com/json/ 响应并格式化输出出口 IP 信息，需开启 MITM 后主动访问该地址触发。'
+            elif ident in ('ali_sign_auto', 'auto_githubMonitor'):
+                m['note'] = '此模块为定时任务，无需 MITM 证书；执行时间可在客户端内按需调整。'
+            meta.setdefault(ident, {})[app] = m
     out = 'window.QX_ADAPT = ' + json.dumps(meta, ensure_ascii=False, separators=(',', ':')) + ';\n'
     open(os.path.join(WEB, 'adapt_data.js'), 'w', encoding='utf-8').write(out)
     print('adapt meta:', len(meta), 'ids; by app:',

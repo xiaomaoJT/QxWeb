@@ -69,6 +69,7 @@
     if (state.app === 'qx') return YTYPE[it.y] || '资源';
     var meta = adaptMeta(it);
     if (meta && meta.kind === 'filter') return '分流规则';
+    if (meta && meta.kind === 'rewrite') return '重写规则';
     if (it.dual) return '脚本 + 任务';
     if (meta && meta.cron && meta.cron.length && !(meta.scripts > 0)) return '定时模块';
     return '脚本模块';
@@ -91,7 +92,7 @@
       warn.hidden = qxOnly;
       if (!warn.hidden) {
         var n = DATA.filter(function (x) { return supported(x, state.app); }).length;
-        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本 / 自动任务 / 分流规则。' +
+        $('#adaptWarnText').innerHTML = '<b>转换适配说明</b>：当前仅展示 ' + n + ' 条已适配的脚本、自动任务与规则资源。' +
           esc(APPS[state.app].name) + ' 适配文件由 Quantumult X 脚本转换生成，可能存在适配问题；如遇导入或运行异常，请通过 ' +
           '<a href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">意见反馈</a> 提交。';
       }
@@ -111,7 +112,7 @@
       var m = adaptMeta(x);
       return !!(m && m.kind !== 'filter' && m.cron && m.cron.length);
     }).length;
-    var nums = [list.length, scripts, tasks, isQX ? 7 : 3];
+    var nums = [list.length, scripts, tasks, isQX ? 7 : 4];
     ['statTotal', 'statRewrite', 'statTask', 'statCat'].forEach(function (id, i) {
       if (animate) countUp($('#' + id), nums[i]);
       else $('#' + id).textContent = nums[i];
@@ -254,10 +255,15 @@
     var a = APPS[app];
     var hasCron = meta && meta.cron && meta.cron.length;
     var doms = meta && meta.mitm && meta.mitm.length;
+    var hasRewrite = meta && meta.rewrites > 0;
+    var cronOnly = hasCron && !(meta.scripts > 0) && !hasRewrite;
     var steps = [
       '点击「一键导入到 ' + a.name + '」，按提示确认安装' + a.module + '；若未自动唤起，可复制下方模块地址，在 ' + a.path + ' 中手动导入',
-      '开启 MITM 并信任证书' + (doms ? '，确认以下域名已加入 MITM 域名列表：' + meta.mitm.join('、') : ''),
-      a.module + '已包含由 Quantumult X 脚本转换的脚本与' + (hasCron ? '定时任务' : '所需规则') + '配置，导入后按需启用',
+      cronOnly
+        ? '该模块为定时任务，无需 MITM 证书；导入后按需启用并调整执行时间'
+        : '开启 MITM 并信任证书' + (doms ? '，确认以下域名已加入 MITM 域名列表：' + meta.mitm.join('、') : ''),
+      a.module + '已包含由 Quantumult X 脚本转换的' +
+        (cronOnly ? '定时任务配置' : (hasRewrite ? '重写规则与脚本配置' : (hasCron ? '脚本与定时任务配置' : '脚本配置'))) + '，导入后按需启用',
       '如遇导入或运行异常，请通过意见反馈提交'
     ];
     return '<div class="guide">' + steps.map(function (s, i) {
@@ -326,15 +332,22 @@
     } else {
       var a = APPS[app], modURL = adaptURL(it, app);
       var isFilter = !!(meta && meta.kind === 'filter');
+      var isRewrite = !!(meta && meta.kind === 'rewrite');
+      var cronOnly = !!(meta && meta.cron && meta.cron.length && !(meta.scripts > 0) && !(meta.rewrites > 0));
       var cronCfg = !isFilter && meta && meta.cron && meta.cron.length ? appCronLines(app, meta.cron) : '';
       var desc = isFilter
         ? esc(meta.name) + ' · ' + esc(a.name) + ' 分流规则，共 ' + meta.rules + ' 条（策略：' +
           esc((meta.policies || []).join(' / ')) + '），已按当前客户端规则语法转换。'
-        : esc(meta && meta.name ? meta.name : (it.t || it.n)) + ' · ' + esc(a.name) + ' ' + esc(a.module) +
-          '，已按当前客户端格式转换，' + (meta && meta.scripts ? '包含 ' + meta.scripts + ' 项脚本配置' : '包含脚本配置') + '。';
+        : isRewrite
+          ? esc(meta.name) + ' · ' + esc(a.name) + ' ' + esc(a.module) + '，包含 ' + meta.rewrites +
+            ' 条原生重写规则与 ' + (meta.scripts || 0) + ' 项脚本配置，已按当前客户端语法转换。'
+          : esc(meta && meta.name ? meta.name : (it.t || it.n)) + ' · ' + esc(a.name) + ' ' + esc(a.module) +
+            '，已按当前客户端格式转换，' +
+            (cronOnly ? '包含定时任务配置。' : (meta && meta.scripts ? '包含 ' + meta.scripts + ' 项脚本配置。' : '包含脚本配置。'));
       body.innerHTML = grid +
         '<div class="detail">' + desc + '</div>' +
         warn +
+        (meta && meta.note ? '<div class="g-hint">' + esc(meta.note) + '</div>' : '') +
         '<h3 class="sec-h">操作指引</h3>' + (isFilter ? filterGuideHTML(app, meta) : appGuideHTML(app, meta)) +
         '<h3 class="sec-h">适配模块地址</h3><pre>' + esc(modURL) + '</pre>' +
         '<a class="btn main" href="' + esc(importLink(it)) + '">一键导入到 ' + esc(a.name) + '</a>' +
@@ -342,7 +355,9 @@
         '<a class="btn sub" target="_blank" rel="noopener" href="' + esc(modURL) + '">在浏览器中查看适配模块源码 ↗</a>' +
         '<div class="note">' + (isFilter
           ? '导入后请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '，规则将置顶生效；如遇异常请通过意见反馈提交。'
-          : '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。') + '</div>';
+          : cronOnly
+            ? '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '；定时任务执行时间可按需调整，如遇异常请通过意见反馈提交。'
+            : '请在 ' + esc(a.name) + ' 中启用对应' + esc(a.module) + '并确认 MITM 证书已信任；适配文件由 Quantumult X 脚本转换生成，如遇异常请通过意见反馈提交。') + '</div>';
     }
     $('#dlgFav').onclick = function () {
       var i = favs.indexOf(it.id);
